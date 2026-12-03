@@ -9,21 +9,13 @@ import 'runner.dart';
 import 'sandbox.dart';
 
 /// Clusters offered in the app, default first. Tara has the most capacity
-/// (many Muse Spark and Mistral 4 replicas) and needs alcf-ai >= 0.21.
+/// and is alcf-ai's default; the app needs alcf-ai >= 0.22.
 /// Metis is left out: no `/messages` endpoint, and alcf-ai disables it for
 /// tool calls.
 const kClusters = ['tara', 'minerva', 'sophia'];
 
-/// Models ALCF serves that `alcf-ai agent configure` (0.21) does not
-/// allowlist yet on that cluster. Configure adds `--include-experimental`
-/// for them, or codex, pi and opencode leave them out. Drop an entry once
-/// alcf-ai lists it.
-const kNotYetAllowlisted = {
-  'tara': {'muse-spark-bf16', 'mistral-large-4'},
-};
-
-bool needsExperimental(String cluster, String model) =>
-    kNotYetAllowlisted[cluster]?.contains(model) ?? false;
+/// alcf-ai's own default model on Tara (0.22).
+const kDefaultModel = 'mistral-large-4';
 
 enum ModelStatus { running, queued, offline, unknown }
 
@@ -119,12 +111,25 @@ class AlcfCli {
         e.key: e.value,
   };
 
-  Future<bool> tokenOk() async =>
-      (await runner.run(tokensExe, [
-        'get-token',
-        'inference',
-      ], env: _cleanEnv)).exitCode ==
-      0;
+  /// Asks ALCF whether the stored token is accepted. `get-token` only proves
+  /// a token is stored: after a Globus high-assurance timeout it still
+  /// succeeds while every request gets 401. `test-token` exits 0 either way,
+  /// so the answer is its JSON `ready` field.
+  Future<bool> tokenOk() async {
+    final r = await runner.run(
+      tokensExe,
+      ['test-token', 'inference'],
+      env: _cleanEnv,
+      timeout: const Duration(seconds: 30),
+    );
+    if (r.exitCode != 0) return false;
+    try {
+      final j = jsonDecode(r.stdout.trim());
+      return j is Map && j['ready'] == true;
+    } on FormatException {
+      return false;
+    }
+  }
 
   Future<List<AlcfModel>> listModels(
     String cluster, {
@@ -192,8 +197,11 @@ class AlcfCli {
         'queued' || 'starting' || 'pending' => ModelStatus.queued,
         _ => ModelStatus.offline,
       };
+      // One job can serve several models: 'Models': 'a,b'.
       for (final m in RegExp(r"'Models':\s*'([^']+)'").allMatches(body)) {
-        out[m.group(1)!] = status;
+        for (final id in m.group(1)!.split(',')) {
+          if (id.trim().isNotEmpty) out[id.trim()] = status;
+        }
       }
     }
     return out;
@@ -201,9 +209,8 @@ class AlcfCli {
 
   Future<ConfigureResult> configure(
     AgentKind kind, {
-    String model = 'inkling-bf16',
-    String cluster = 'minerva',
-    bool experimental = false,
+    String model = kDefaultModel,
+    String cluster = 'tara',
     bool includePlugins = false,
     List<String>? claudeModels,
   }) async {
@@ -228,8 +235,11 @@ class AlcfCli {
         model,
         '-c',
         cluster,
-        if (experimental || needsExperimental(cluster, model))
-          '--include-experimental',
+        // alcf-ai >= 0.22 writes a separate "alcf" profile for Claude and
+        // Codex by default; the app launches from the sandbox base config.
+        if (kind == AgentKind.claude || kind == AgentKind.codex) '--no-profile',
+        // Otherwise it asks before overwriting and, with no terminal, aborts.
+        '-y',
       ],
       env: {..._cleanEnv, 'HOME': sandbox.home, 'UV_CACHE_DIR': uvCacheDir},
     );

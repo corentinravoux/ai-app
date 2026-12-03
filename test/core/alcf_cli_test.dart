@@ -29,7 +29,7 @@ const lsJobs = '''
             'Model Status': 'running'
         },
         {
-            'Models': 'beam-1.0-bf16',
+            'Models': 'beam-1.0-bf16,gpt-oss-20b',
             'Model Status': 'running'
         }
     ],
@@ -88,7 +88,10 @@ void main() {
       root: '$realHome/.local/share/alcfai/home',
       realHome: realHome,
     );
-    runner = FakeRunner();
+    runner = FakeRunner({
+      '/bin/alcf-tokens test-token': (_) =>
+          const RunResult(0, '{"ready": true}', ''),
+    });
   });
 
   tearDown(() => tmp.deleteSync(recursive: true));
@@ -106,9 +109,11 @@ void main() {
       'configure',
       'claude',
       '-m',
-      'inkling-bf16',
+      'mistral-large-4',
       '-c',
-      'minerva',
+      'tara',
+      '--no-profile',
+      '-y',
     ]);
     expect(c.env!['HOME'], sb.home);
     expect(c.env!['UV_CACHE_DIR'], '/uvcache');
@@ -176,13 +181,8 @@ void main() {
     },
   );
 
-  test('configure adds --include-experimental when asked', () async {
-    await cli().configure(
-      AgentKind.pi,
-      model: 'm',
-      cluster: 'tara',
-      experimental: true,
-    );
+  test('configure passes -y but no --no-profile for pi', () async {
+    await cli().configure(AgentKind.pi, model: 'm', cluster: 'tara');
     expect(configureCalls().single.args, [
       'agent',
       'configure',
@@ -191,34 +191,13 @@ void main() {
       'm',
       '-c',
       'tara',
-      '--include-experimental',
+      '-y',
     ]);
   });
 
-  test('configure adds --include-experimental for a model alcf-ai does not '
-      'allowlist yet on that cluster', () async {
-    await cli().configure(
-      AgentKind.pi,
-      model: 'muse-spark-bf16',
-      cluster: 'tara',
-    );
-    expect(configureCalls().single.args, contains('--include-experimental'));
-  });
-
-  test(
-    'configure leaves --include-experimental out for an allowlisted model',
-    () async {
-      await cli().configure(AgentKind.pi, model: 'muse-spark-bf16');
-      expect(
-        configureCalls().single.args,
-        isNot(contains('--include-experimental')),
-      );
-    },
-  );
-
   test('configure returns LoginNeeded when token check fails', () async {
-    runner.handlers['/bin/alcf-tokens get-token inference'] = (_) =>
-        const RunResult(1, '', 'no tokens');
+    runner.handlers['/bin/alcf-tokens test-token'] = (_) =>
+        const RunResult(0, '{"ready": false, "error": "HTTP 401"}', '');
     expect(await cli().configure(AgentKind.claude), isA<LoginNeeded>());
     expect(configureCalls(), isEmpty);
     expect(await cli().tokenOk(), isFalse);
@@ -313,6 +292,7 @@ void main() {
     expect(await cli().modelStatus('minerva'), {
       'gpt-oss-120b': ModelStatus.running,
       'beam-1.0-bf16': ModelStatus.running,
+      'gpt-oss-20b': ModelStatus.running,
       'inkling-bf16': ModelStatus.queued,
       'muse-spark-bf16': ModelStatus.offline,
     });

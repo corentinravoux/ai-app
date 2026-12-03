@@ -32,7 +32,8 @@ void main() {
     AppStore? store,
   }) {
     runner = FakeRunner({
-      '/bin/alcf-tokens get-token': (_) => RunResult(tokenOk ? 0 : 1, '', ''),
+      '/bin/alcf-tokens test-token': (_) =>
+          RunResult(0, '{"ready": $tokenOk}', ''),
     });
     started = [];
     return AppState(

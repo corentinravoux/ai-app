@@ -54,7 +54,6 @@ class _ConfigureDialogState extends State<_ConfigureDialog> {
   Map<String, ModelStatus> _status = {};
   String? _model;
   bool _loading = true;
-  bool _experimental = false;
   bool _plugins = false;
   bool _busy = false;
   _Outcome? _outcome;
@@ -86,7 +85,7 @@ class _ConfigureDialogState extends State<_ConfigureDialog> {
       _models = models;
       _status = results[1] as Map<String, ModelStatus>;
       _model =
-          [_preferred, 'inkling-bf16'].firstWhere(
+          [_preferred, kDefaultModel].firstWhere(
             (id) => models.any((m) => m.id == id),
             orElse: () => null,
           ) ??
@@ -106,7 +105,6 @@ class _ConfigureDialogState extends State<_ConfigureDialog> {
       widget.profile.kind,
       model: model,
       cluster: _cluster,
-      experimental: _experimental,
       includePlugins: _isClaude && _plugins,
       claudeModels: _isClaude ? [for (final m in _models) m.id] : null,
     );
@@ -186,21 +184,6 @@ class _ConfigureDialogState extends State<_ConfigureDialog> {
               ),
             ],
             const SizedBox(height: 10),
-            CheckboxListTile(
-              key: const ValueKey('experimental-box'),
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              dense: true,
-              value: _experimental,
-              onChanged: _busy
-                  ? null
-                  : (v) => setState(() => _experimental = v ?? false),
-              title: const Text('Include experimental models'),
-              subtitle: Text(
-                'Models ALCF has not vetted for agents yet.',
-                style: t.bodySmall,
-              ),
-            ),
             if (_isClaude)
               CheckboxListTile(
                 key: const ValueKey('plugins-box'),

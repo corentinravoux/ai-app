@@ -163,11 +163,10 @@ line). Drag a divider to resize; double-click it to even the two sides. The
 
 ## Agents on ALCF: what to know
 
-- **Clusters**: Tara is the default. It has the most capacity (many Muse
-  Spark and Mistral 4 replicas), so pick it when Minerva answers slowly. Tara
-  needs alcf-ai 0.21 or later (`uv tool upgrade alcf-ai`). On Tara, Muse
-  Spark and Mistral 4 are not yet on alcf-ai's agent allowlist; Configure
-  adds `--include-experimental` for them on its own.
+- **Clusters**: Tara is the default. It has the most capacity and models,
+  so pick it when Minerva answers slowly. The app needs alcf-ai 0.22 or later (`uv tool upgrade alcf-ai`). Since 0.22,
+  alcf-ai offers every model the gateway serves (no allowlist); Configure
+  passes `--no-profile` (Claude, Codex) and `-y`.
 - **Claude**: only models that speak the Anthropic API are offered.
   Plugins and hooks are off by default because they fill the context; tick
   "Include plugins & hooks" in Configure to use the ones from `~/.claude`.

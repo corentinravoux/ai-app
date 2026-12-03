@@ -74,7 +74,10 @@ void main() {
       ..writeAsStringSync(
         '{"providers": {"alcf-inference-service-minerva-api": {"models": [{"id": "gpt-oss-120b"}]}}}',
       );
-    runner = FakeRunner();
+    runner = FakeRunner({
+      '/bin/alcf-tokens test-token': (_) =>
+          const RunResult(0, '{"ready": true}', ''),
+    });
     store = AppStore('${tmp.path}/state.json');
   });
 
@@ -219,9 +222,9 @@ void main() {
 
   testWidgets('login is re-checked on a timer', (tester) async {
     var checks = 0;
-    runner.handlers['/bin/alcf-tokens get-token'] = (_) {
+    runner.handlers['/bin/alcf-tokens test-token'] = (_) {
       checks++;
-      return const RunResult(0, '', '');
+      return const RunResult(0, '{"ready": true}', '');
     };
     final s = make();
     s.startLoginChecks(const Duration(hours: 3));

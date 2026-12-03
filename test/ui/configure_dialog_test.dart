@@ -20,7 +20,7 @@ const lsModels = '''
 [
   {"id": "gpt-oss-120b", "display_name": "GPT-OSS 120B",
    "capabilities": {"api_protocols": ["chat_completions", "messages"]}},
-  {"id": "inkling-bf16", "display_name": "Inkling",
+  {"id": "mistral-large-4", "display_name": "Mistral Large 4",
    "capabilities": {"api_protocols": ["chat_completions", "messages"]}},
   {"id": "chat-only", "display_name": "Chat only",
    "capabilities": {"api_protocols": ["chat_completions"]}}
@@ -28,7 +28,7 @@ const lsModels = '''
 ''';
 
 const lsJobs =
-    "{'running': [{'Models': 'gpt-oss-120b'}], 'queued': [{'Models': 'inkling-bf16'}]}";
+    "{'running': [{'Models': 'gpt-oss-120b'}], 'queued': [{'Models': 'mistral-large-4'}]}";
 
 void main() {
   late Directory tmp;
@@ -48,6 +48,8 @@ void main() {
       realHome: realHome,
     );
     runner = FakeRunner({
+      '/bin/alcf-tokens test-token': (_) =>
+          const RunResult(0, '{"ready": true}', ''),
       '/bin/alcf-ai ls-models': (_) => const RunResult(0, lsModels, ''),
       '/bin/alcf-ai ls-jobs': (_) => const RunResult(0, lsJobs, ''),
     });
@@ -111,9 +113,6 @@ void main() {
     await settle(tester);
   }
 
-  Iterable<Call> configureCalls() =>
-      runner.calls.where((c) => c.args.take(2).join(' ') == 'agent configure');
-
   testWidgets('cluster dropdown offers kClusters, default tara, no metis', (
     tester,
   ) async {
@@ -134,7 +133,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('model-dropdown')),
-        matching: find.text('inkling-bf16'),
+        matching: find.text('mistral-large-4'),
       ),
       findsOneWidget,
     );
@@ -144,14 +143,6 @@ void main() {
     expect(find.text('gpt-oss-120b'), findsWidgets);
     expect(find.text('running'), findsWidgets);
     expect(find.text('chat-only'), findsNothing);
-  });
-
-  testWidgets('experimental checkbox is passed to configure', (tester) async {
-    await openDialog(tester, 'pi-alcf');
-    await tester.tap(find.byKey(const ValueKey('experimental-box')));
-    await tester.pump();
-    await pressConfigure(tester);
-    expect(configureCalls().single.args, contains('--include-experimental'));
   });
 
   testWidgets('plugins checkbox shows only for Claude, unchecked', (
@@ -207,8 +198,8 @@ void main() {
   });
 
   testWidgets('LoginNeeded shows a Log in button', (tester) async {
-    runner.handlers['/bin/alcf-tokens get-token'] = (_) =>
-        const RunResult(1, '', '');
+    runner.handlers['/bin/alcf-tokens test-token'] = (_) =>
+        const RunResult(0, '{"ready": false}', '');
     await openDialog(tester, 'pi-alcf');
     await pressConfigure(tester);
     expect(
