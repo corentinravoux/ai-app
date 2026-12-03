@@ -648,7 +648,7 @@ class AppState extends ChangeNotifier {
     final target = (r as LocalReady).target;
     final guard = RealConfigGuard(guardPaths);
     final before = await guard.snapshot();
-    final LaunchSpec spec;
+    LaunchSpec spec;
     try {
       spec = await buildLocalLaunch(
         p,
@@ -666,6 +666,9 @@ class AppState extends ChangeNotifier {
       return e.message;
     } on FileSystemException catch (e) {
       return 'Could not write the agent config: ${e.message} (${e.path})';
+    }
+    if (p.kind == AgentKind.opencode && opencodeMajor(exe) >= 2) {
+      spec = forOpencode2(spec);
     }
     final changed = await guard.changedSince(before);
     if (changed.isNotEmpty) {
@@ -722,7 +725,7 @@ class AppState extends ChangeNotifier {
 
   OpenTab _makeTab(Profile p, String cwd, String title) {
     final s = statusOf(p);
-    final spec = buildLaunch(
+    var spec = buildLaunch(
       p,
       sandbox: sandbox,
       parentEnv: parentEnv,
@@ -736,6 +739,9 @@ class AppState extends ChangeNotifier {
             ]
           : const [],
     );
+    if (p.kind == AgentKind.opencode && opencodeMajor(spec.executable) >= 2) {
+      spec = forOpencode2(spec);
+    }
     return OpenTab(
       id: _nextId++,
       title: title,

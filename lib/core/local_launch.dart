@@ -35,9 +35,8 @@ const kLocalStrippedEnvKeys = [
   'CLAUDE_CODE_USE_FOUNDRY',
   'AWS_BEARER_TOKEN_BEDROCK',
   'ANTHROPIC_VERTEX_PROJECT_ID',
-  // OpenCode merges these over OPENCODE_CONFIG: a shell that set them must
-  // not reroute a local tab.
-  'OPENCODE_CONFIG_CONTENT',
+  // OpenCode merges it over OPENCODE_CONFIG: a shell that set it must not
+  // reroute a local tab (OPENCODE_CONFIG_CONTENT is in kStrippedEnvKeys).
   'OPENCODE_CONFIG_DIR',
 ];
 

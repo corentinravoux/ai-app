@@ -65,7 +65,8 @@ Map<String, dynamic> piSettings(LocalTarget t) => {
 };
 
 /// OpenCode 1.19 reads the v1 `provider` block (the "V2" `providers`
-/// block is silently dropped; docs/local-wire-notes.md).
+/// block is silently dropped; docs/local-wire-notes.md). OpenCode 2 reads
+/// the v1 block too (core/src/v1/config/migrate.ts).
 Map<String, dynamic> opencodeConfig(LocalTarget t) => {
   r'$schema': 'https://opencode.ai/config.json',
   'model': 'local/${t.alias}',

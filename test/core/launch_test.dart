@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ai_app/core/agents.dart';
@@ -21,6 +22,7 @@ void main() {
     'ANTHROPIC_API_KEY': 'k',
     'ANTHROPIC_BASE_URL': 'u',
     'CLAUDE_CODE_OAUTH_TOKEN': 't',
+    'OPENCODE_CONFIG_CONTENT': '{"model": "x/y"}',
     'PATH': '/bin',
     'HOME': '/h',
   };
@@ -169,6 +171,25 @@ void main() {
       ['--model', 'alcf-inference-service-sophia-vllm/openai/gpt-oss-120b'],
     );
     expect(modelArgs(AgentKind.opencode, box, c), isEmpty);
+  });
+
+  test('forOpencode2 adds --standalone and moves --model into config', () {
+    const s = LaunchSpec(
+      executable: '/bin/opencode',
+      args: ['--model', 'alcf-inference-service-tara-api/mistral-large-4'],
+      env: {'OPENCODE_CONFIG': '/c.jsonc'},
+      cwd: '/w',
+    );
+    final v2 = forOpencode2(s);
+    expect(v2.args, ['--standalone']);
+    expect(v2.env['OPENCODE_CONFIG'], '/c.jsonc');
+    expect(jsonDecode(v2.env['OPENCODE_CONFIG_CONTENT']!), {
+      'model': 'alcf-inference-service-tara-api/mistral-large-4',
+    });
+    expect(
+      launch('opencode-alcf').env.containsKey('OPENCODE_CONFIG_CONTENT'),
+      isFalse,
+    );
   });
 
   test('modelArgs for codex uses the alcf-ai profile file', () {

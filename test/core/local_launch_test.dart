@@ -210,7 +210,7 @@ void main() {
         expect(s.env.containsKey('OPENCODE_CONFIG_CONTENT'), isFalse);
         expect(s.env.containsKey('OPENCODE_CONFIG_DIR'), isFalse);
       }
-      expect(kLocalStrippedEnvKeys, contains('OPENCODE_CONFIG_CONTENT'));
+      expect(isLocalStripped('OPENCODE_CONFIG_CONTENT'), isTrue);
     });
 
     test('local tabs drop cloud-provider switches', () async {

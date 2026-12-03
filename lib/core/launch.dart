@@ -16,6 +16,8 @@ const kStrippedEnvKeys = [
   'CODEX_HOME',
   'PI_CODING_AGENT_DIR',
   'OPENCODE_CONFIG',
+  // OpenCode merges it over OPENCODE_CONFIG; OpenCode 2 tabs set their own.
+  'OPENCODE_CONFIG_CONTENT',
   'CLAUDE_CODE_OAUTH_TOKEN',
   'ALCF_SESSION_ID',
 ];
@@ -207,6 +209,41 @@ List<String> modelArgs(AgentKind kind, Sandbox sandbox, AgentChoice? choice) {
     // No sandbox config yet: let the agent choose.
   }
   return const [];
+}
+
+/// OpenCode's major version from `<exe> --version` ("1.19.5",
+/// "opencode v2.4.4"); 1 when it cannot be read.
+int opencodeMajor(String exePath) {
+  try {
+    final r = Process.runSync(exePath, [
+      '--version',
+    ], runInShell: Platform.isWindows);
+    final m = RegExp(r'(\d+)\.\d+').firstMatch('${r.stdout}');
+    return m == null ? 1 : int.parse(m.group(1)!);
+  } on Object {
+    return 1;
+  }
+}
+
+/// [s] adapted to OpenCode 2. Its TUI has no `--model`, so the model goes
+/// in as config (OPENCODE_CONFIG_CONTENT, merged over OPENCODE_CONFIG). By
+/// default the TUI attaches to a shared background server, which read
+/// OPENCODE_CONFIG from whichever process started it; `--standalone` gives
+/// the tab a private server started with the tab's own environment.
+LaunchSpec forOpencode2(LaunchSpec s) {
+  final args = [...s.args];
+  final env = {...s.env};
+  final i = args.indexOf('--model');
+  if (i >= 0 && i + 1 < args.length) {
+    env['OPENCODE_CONFIG_CONTENT'] = jsonEncode({'model': args[i + 1]});
+    args.removeRange(i, i + 2);
+  }
+  return LaunchSpec(
+    executable: s.executable,
+    args: ['--standalone', ...args],
+    env: env,
+    cwd: s.cwd,
+  );
 }
 
 Map _readJson(String path) => jsonDecode(File(path).readAsStringSync()) as Map;
