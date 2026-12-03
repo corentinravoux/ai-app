@@ -65,7 +65,10 @@ class TerminalTab extends StatefulWidget {
 
 class _TerminalTabState extends State<TerminalTab>
     with AutomaticKeepAliveClientMixin {
-  final terminal = Terminal(maxLines: 20000);
+  final terminal = Terminal(
+    maxLines: 20000,
+    mouseHandler: const WheelFixMouseHandler(),
+  );
   final _controller = TerminalController();
   final _scroll = ScrollController();
   final _termFocus = FocusNode();

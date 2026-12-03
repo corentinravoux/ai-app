@@ -54,4 +54,24 @@ void main() {
       expect(selectionText(t.buffer, range), 'one two\nthree');
     });
   });
+
+  test('wheel is reported as buttons 64/65 in SGR mode', () {
+    final out = <String>[];
+    final t = Terminal(mouseHandler: const WheelFixMouseHandler())
+      ..onOutput = out.add
+      ..write('\x1b[?1049h\x1b[?1003h\x1b[?1006h');
+    const at = CellOffset(4, 9);
+    t.mouseInput(
+      TerminalMouseButton.wheelUp,
+      TerminalMouseButtonState.down,
+      at,
+    );
+    t.mouseInput(
+      TerminalMouseButton.wheelDown,
+      TerminalMouseButtonState.down,
+      at,
+    );
+    t.mouseInput(TerminalMouseButton.left, TerminalMouseButtonState.down, at);
+    expect(out, ['\x1b[<64;5;10M', '\x1b[<65;5;10M', '\x1b[<0;5;10M']);
+  });
 }
