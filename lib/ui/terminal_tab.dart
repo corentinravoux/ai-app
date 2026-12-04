@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:xterm/xterm.dart';
@@ -69,7 +70,14 @@ class _TerminalTabState extends State<TerminalTab>
     maxLines: 20000,
     mouseHandler: const WheelFixMouseHandler(),
   );
-  final _controller = TerminalController();
+  // Button presses are reported by [_onPointerDown] and friends, not xterm:
+  // xterm 4.0.0 reports no drag motion, so agents that select text themselves
+  // (OpenCode) only saw the press while xterm drew its own full-width
+  // selection over their layout.
+  final _controller = TerminalController(
+    pointerInputs: const PointerInputs.none(),
+  );
+  final _viewKey = GlobalKey<TerminalViewState>();
   final _scroll = ScrollController();
   final _termFocus = FocusNode();
   late final PtySession _session;
@@ -81,6 +89,11 @@ class _TerminalTabState extends State<TerminalTab>
   List<TextHit> _hits = const [];
   int _hit = 0;
   TerminalHighlight? _highlight;
+
+  /// Button id (0 left, 1 middle, 2 right) held down and reported to the
+  /// agent, with the last cell reported.
+  int? _button;
+  CellOffset? _buttonCell;
 
   @override
   void initState() {
@@ -94,6 +107,11 @@ class _TerminalTabState extends State<TerminalTab>
       if (!_exited) _session.write(utf8.encode(data));
     };
     terminal.onResize = (w, h, pw, ph) => _session.resize(h, w);
+    terminal.onPrivateOSC = (code, args) {
+      final text = osc52Text(code, args);
+      if (text != null) Clipboard.setData(ClipboardData(text: text));
+    };
+    _controller.addListener(_dropSelection);
     _session.exitCode.then((code) {
       _exited = true;
       if (!mounted) return;
@@ -139,6 +157,69 @@ class _TerminalTabState extends State<TerminalTab>
     if (step == null || widget.onZoom == null) return KeyEventResult.ignored;
     widget.onZoom!(step);
     return KeyEventResult.handled;
+  }
+
+  // ---- mouse reporting ---------------------------------------------------
+
+  void _report(String data) {
+    if (!_exited) _session.write(utf8.encode(data));
+  }
+
+  /// Viewport cell under the global [position], or null before layout.
+  CellOffset? _cellAt(Offset position) {
+    final render = _viewKey.currentState?.renderTerminal;
+    if (render == null) return null;
+    final c = render.getCellOffset(render.globalToLocal(position));
+    final top = terminal.buffer.height - terminal.viewHeight;
+    return CellOffset(c.x, (c.y - top).clamp(0, terminal.viewHeight - 1));
+  }
+
+  void _onPointerDown(PointerDownEvent e) {
+    // Shift+drag keeps xterm's own selection, as in other terminals.
+    if (e.kind != PointerDeviceKind.mouse ||
+        terminal.mouseMode == MouseMode.none ||
+        HardwareKeyboard.instance.isShiftPressed) {
+      return;
+    }
+    final id = switch (e.buttons) {
+      kPrimaryMouseButton => 0,
+      kMiddleMouseButton => 1,
+      kSecondaryMouseButton => 2,
+      _ => null,
+    };
+    final cell = _cellAt(e.position);
+    if (id == null || cell == null) return;
+    _button = id;
+    _buttonCell = cell;
+    _report(mouseReport(id, cell, terminal.mouseReportMode));
+  }
+
+  void _onPointerMove(PointerMoveEvent e) {
+    final id = _button;
+    if (id == null || !tracksDrag(terminal.mouseMode)) return;
+    final cell = _cellAt(e.position);
+    if (cell == null || cell == _buttonCell) return;
+    _buttonCell = cell;
+    _report(mouseReport(id + 32, cell, terminal.mouseReportMode));
+  }
+
+  void _onPointerUp(PointerEvent e) {
+    final id = _button;
+    if (id == null) return;
+    _button = null;
+    final mode = terminal.mouseMode;
+    if (mode == MouseMode.none || mode == MouseMode.clickOnly) return;
+    final cell = _cellAt(e.position) ?? _buttonCell!;
+    _report(mouseReport(id, cell, terminal.mouseReportMode, release: true));
+  }
+
+  /// While the agent handles a drag, xterm must not select under it.
+  void _dropSelection() {
+    if (_button != null &&
+        tracksDrag(terminal.mouseMode) &&
+        _controller.selection != null) {
+      _controller.clearSelection();
+    }
   }
 
   void _onTapUp(TapUpDetails details, CellOffset cell) {
@@ -212,20 +293,27 @@ class _TerminalTabState extends State<TerminalTab>
                 onInvoke: (_) => _copy(),
               ),
             },
-            child: TerminalView(
-              terminal,
-              controller: _controller,
-              scrollController: _scroll,
-              focusNode: _termFocus,
-              autofocus: true,
-              shortcuts: kTerminalShortcuts,
-              onKeyEvent: _onKey,
-              onTapUp: _onTapUp,
-              theme: terminalTheme,
-              padding: const EdgeInsets.fromLTRB(14, 10, 8, 8),
-              textStyle: TerminalStyle(
-                fontFamily: Tok.mono,
-                fontSize: widget.fontSize,
+            child: Listener(
+              onPointerDown: _onPointerDown,
+              onPointerMove: _onPointerMove,
+              onPointerUp: _onPointerUp,
+              onPointerCancel: _onPointerUp,
+              child: TerminalView(
+                terminal,
+                key: _viewKey,
+                controller: _controller,
+                scrollController: _scroll,
+                focusNode: _termFocus,
+                autofocus: true,
+                shortcuts: kTerminalShortcuts,
+                onKeyEvent: _onKey,
+                onTapUp: _onTapUp,
+                theme: terminalTheme,
+                padding: const EdgeInsets.fromLTRB(14, 10, 8, 8),
+                textStyle: TerminalStyle(
+                  fontFamily: Tok.mono,
+                  fontSize: widget.fontSize,
+                ),
               ),
             ),
           ),

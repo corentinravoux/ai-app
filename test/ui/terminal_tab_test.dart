@@ -175,4 +175,46 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     expect(opened, ['https://docs.alcf.anl.gov/x']);
   });
+
+  testWidgets('a mouse drag goes to an agent that tracks it; OSC 52 copies', (
+    tester,
+  ) async {
+    String? clip;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          clip = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
+    );
+    await pump(tester);
+    // OpenCode 2: alternate screen, any-motion tracking, SGR reports.
+    await write(tester, '\x1b[?1049h\x1b[?1003h\x1b[?1006hHello there');
+    pty.written.clear();
+    final start =
+        tester.getTopLeft(find.byType(TerminalView)) + const Offset(20, 15);
+    final g = await tester.startGesture(start, kind: PointerDeviceKind.mouse);
+    for (var i = 1; i <= 6; i++) {
+      await g.moveBy(const Offset(10, 10));
+      await tester.pump();
+    }
+    await g.up();
+    await tester.pump(const Duration(milliseconds: 500));
+    final w = pty.written;
+    expect(w.first, matches(RegExp(r'^\x1b\[<0;\d+;1M$')));
+    expect(w.where((e) => e.startsWith('\x1b[<32;')), isNotEmpty);
+    expect(w.last, matches(RegExp(r'^\x1b\[<0;\d+;\d+m$')));
+    expect(
+      w.where((e) => e.startsWith('\x1b[<0;') && e.endsWith('M')),
+      hasLength(1),
+    );
+    // xterm drew no selection of its own: copy finds nothing.
+    await chord(tester, LogicalKeyboardKey.keyC, shift: true);
+    expect(clip, isNull);
+    // The agent copies its own selection through OSC 52.
+    await write(tester, '\x1b]52;c;${base64.encode(utf8.encode('Hello'))}\x07');
+    expect(clip, 'Hello');
+  });
 }

@@ -2,6 +2,8 @@
 /// search, zoom.
 library;
 
+import 'dart:convert';
+
 import 'package:xterm/core.dart';
 
 const kTermFontSize = 13.5;
@@ -111,6 +113,49 @@ String selectionText(Buffer buffer, BufferRange range) {
   return b.toString();
 }
 
+/// One mouse report for button [code] at [pos] (0-based), in [mode].
+/// [code] is the protocol's: 0–2 buttons, +32 for motion, 64–67 wheel.
+String mouseReport(
+  int code,
+  CellOffset pos,
+  MouseReportMode mode, {
+  bool release = false,
+}) {
+  final x = pos.x + 1;
+  final y = pos.y + 1;
+  // The legacy encodings have no release flag: button 3 means "released".
+  final legacy = release ? (code & ~3) | 3 : code;
+  switch (mode) {
+    case MouseReportMode.sgr:
+      return '\x1b[<$code;$x;$y${release ? 'm' : 'M'}';
+    case MouseReportMode.urxvt:
+      return '\x1b[${32 + legacy};$x;${y}M';
+    case MouseReportMode.normal:
+    case MouseReportMode.utf:
+      final max = mode == MouseReportMode.normal ? 223 : 2015;
+      String enc(int v) => v > max ? '\x00' : String.fromCharCode(32 + v);
+      return '\x1b[M${String.fromCharCode(32 + legacy)}${enc(x)}${enc(y)}';
+  }
+}
+
+/// True when the agent handles mouse drags itself (modes 1002/1003), as
+/// OpenCode does: it draws its own selection and copies it through OSC 52.
+bool tracksDrag(MouseMode mode) =>
+    mode == MouseMode.upDownScrollDrag || mode == MouseMode.upDownScrollMove;
+
+/// The text an OSC 52 clipboard write carries, or null for anything else
+/// (other OSC codes, clipboard queries, invalid base64).
+String? osc52Text(String code, List<String> args) {
+  if (code != '52' || args.length < 2) return null;
+  final data = args.last;
+  if (data.isEmpty || data == '?') return null;
+  try {
+    return utf8.decode(base64.decode(base64.normalize(data)));
+  } on FormatException {
+    return null;
+  }
+}
+
 /// xterm 4.0.0 reports the mouse wheel as buttons 68–71 (64 + 4…7), which
 /// are Shift+wheel; the protocol wants 64–67. Full-screen agents that track
 /// the mouse (OpenCode) then ignore the wheel and cannot be scrolled. This
@@ -127,19 +172,6 @@ class WheelFixMouseHandler implements TerminalMouseHandler {
         event.buttonState != TerminalMouseButtonState.down) {
       return null;
     }
-    final code = event.button.id - 4;
-    final x = event.position.x + 1;
-    final y = event.position.y + 1;
-    switch (s.mouseReportMode) {
-      case MouseReportMode.sgr:
-        return '\x1b[<$code;$x;${y}M';
-      case MouseReportMode.urxvt:
-        return '\x1b[${32 + code};$x;${y}M';
-      case MouseReportMode.normal:
-      case MouseReportMode.utf:
-        final max = s.mouseReportMode == MouseReportMode.normal ? 223 : 2015;
-        String pos(int v) => v > max ? '\x00' : String.fromCharCode(32 + v);
-        return '\x1b[M${String.fromCharCode(32 + code)}${pos(x)}${pos(y)}';
-    }
+    return mouseReport(event.button.id - 4, event.position, s.mouseReportMode);
   }
 }
