@@ -85,7 +85,7 @@ class _ConfigureDialogState extends State<_ConfigureDialog> {
       _models = models;
       _status = results[1] as Map<String, ModelStatus>;
       _model =
-          [_preferred, kDefaultModel].firstWhere(
+          [_preferred, kDefaultModel, kDefaultModelTara].firstWhere(
             (id) => models.any((m) => m.id == id),
             orElse: () => null,
           ) ??

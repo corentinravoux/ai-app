@@ -113,11 +113,11 @@ void main() {
     await settle(tester);
   }
 
-  testWidgets('cluster dropdown offers kClusters, default tara, no metis', (
+  testWidgets('cluster dropdown offers kClusters, default minerva, no metis', (
     tester,
   ) async {
     await openDialog(tester, 'pi-alcf');
-    expect(find.text('tara'), findsOneWidget);
+    expect(find.text('minerva'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('cluster-dropdown')));
     await tester.pumpAndSettle();
     for (final c in kClusters) {

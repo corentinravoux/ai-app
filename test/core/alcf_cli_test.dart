@@ -109,9 +109,9 @@ void main() {
       'configure',
       'claude',
       '-m',
-      'mistral-large-4',
+      'mistral-large-4-nvfp4',
       '-c',
-      'tara',
+      'minerva',
       '--no-profile',
       '-y',
     ]);
@@ -302,6 +302,6 @@ void main() {
   });
 
   test('kClusters never offers metis', () {
-    expect(kClusters, ['tara', 'minerva', 'sophia']);
+    expect(kClusters, ['minerva', 'tara', 'sophia']);
   });
 }

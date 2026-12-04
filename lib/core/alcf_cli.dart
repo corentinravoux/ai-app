@@ -8,14 +8,18 @@ import 'launch.dart';
 import 'runner.dart';
 import 'sandbox.dart';
 
-/// Clusters offered in the app, default first. Tara has the most capacity
-/// and is alcf-ai's default; the app needs alcf-ai >= 0.22.
+/// Clusters offered in the app, default first. Minerva keeps its models hot
+/// (no cold start), as the DESC ALCF guide recommends; alcf-ai's own default
+/// is still Tara. The app needs alcf-ai >= 0.22.
 /// Metis is left out: no `/messages` endpoint, and alcf-ai disables it for
 /// tool calls.
-const kClusters = ['tara', 'minerva', 'sophia'];
+const kClusters = ['minerva', 'tara', 'sophia'];
 
-/// alcf-ai's own default model on Tara (0.22).
-const kDefaultModel = 'mistral-large-4';
+/// Default model, Mistral Large 4; Minerva serves it as the NVFP4 build.
+const kDefaultModel = 'mistral-large-4-nvfp4';
+
+/// The same model under its Tara name, preselected when Tara is picked.
+const kDefaultModelTara = 'mistral-large-4';
 
 enum ModelStatus { running, queued, offline, unknown }
 
@@ -210,7 +214,7 @@ class AlcfCli {
   Future<ConfigureResult> configure(
     AgentKind kind, {
     String model = kDefaultModel,
-    String cluster = 'tara',
+    String cluster = 'minerva',
     bool includePlugins = false,
     List<String>? claudeModels,
   }) async {
