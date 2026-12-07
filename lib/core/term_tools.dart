@@ -155,23 +155,3 @@ String? osc52Text(String code, List<String> args) {
     return null;
   }
 }
-
-/// xterm 4.0.0 reports the mouse wheel as buttons 68–71 (64 + 4…7), which
-/// are Shift+wheel; the protocol wants 64–67. Full-screen agents that track
-/// the mouse (OpenCode) then ignore the wheel and cannot be scrolled. This
-/// handler reports the wheel with the right codes and leaves every other
-/// event to xterm's default handler.
-class WheelFixMouseHandler implements TerminalMouseHandler {
-  const WheelFixMouseHandler();
-
-  @override
-  String? call(TerminalMouseEvent event) {
-    final s = event.state;
-    if (!event.button.isWheel) return defaultMouseHandler(event);
-    if (!s.mouseMode.reportScroll ||
-        event.buttonState != TerminalMouseButtonState.down) {
-      return null;
-    }
-    return mouseReport(event.button.id - 4, event.position, s.mouseReportMode);
-  }
-}

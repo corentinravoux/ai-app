@@ -42,13 +42,22 @@ void main() {
     opened.clear();
     await tester.pumpWidget(
       MaterialApp(
+        // A sidebar on the left, as in the app: mouse reports must be
+        // relative to the terminal, not the window.
         home: Scaffold(
-          body: TerminalTab(
-            spec: spec,
-            start: (_) => pty,
-            title: 'Pi · ALCF',
-            onZoom: zooms.add,
-            openUrl: opened.add,
+          body: Row(
+            children: [
+              const SizedBox(width: 200),
+              Expanded(
+                child: TerminalTab(
+                  spec: spec,
+                  start: (_) => pty,
+                  title: 'Pi · ALCF',
+                  onZoom: zooms.add,
+                  openUrl: opened.add,
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -216,5 +225,35 @@ void main() {
     // The agent copies its own selection through OSC 52.
     await write(tester, '\x1b]52;c;${base64.encode(utf8.encode('Hello'))}\x07');
     expect(clip, 'Hello');
+  });
+
+  testWidgets('wheel, touchpad and hover reach the agent at the pointer cell', (
+    tester,
+  ) async {
+    await pump(tester);
+    await write(tester, '\x1b[?1049h\x1b[?1003h\x1b[?1006hHello there');
+    pty.written.clear();
+    // Cell (1, 1) in the protocol's 1-based coordinates.
+    final at =
+        tester.getTopLeft(find.byType(TerminalView)) + const Offset(20, 15);
+    final mouse = TestPointer(1, PointerDeviceKind.mouse);
+    await tester.sendEventToBinding(mouse.hover(at));
+    expect(pty.written, ['\x1b[<35;1;1M']);
+    pty.written.clear();
+    await tester.sendEventToBinding(mouse.scroll(const Offset(0, 60)));
+    await tester.pump();
+    expect(pty.written, isNotEmpty);
+    expect(pty.written, everyElement('\x1b[<65;1;1M'));
+    pty.written.clear();
+    // Fingers moving down on a touchpad show older output: wheel up.
+    final pad = TestPointer(2, PointerDeviceKind.trackpad);
+    await tester.sendEventToBinding(pad.panZoomStart(at));
+    await tester.sendEventToBinding(
+      pad.panZoomUpdate(at, pan: const Offset(0, 60)),
+    );
+    await tester.sendEventToBinding(pad.panZoomEnd());
+    await tester.pump();
+    expect(pty.written, isNotEmpty);
+    expect(pty.written, everyElement('\x1b[<64;1;1M'));
   });
 }

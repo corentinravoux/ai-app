@@ -66,14 +66,12 @@ class TerminalTab extends StatefulWidget {
 
 class _TerminalTabState extends State<TerminalTab>
     with AutomaticKeepAliveClientMixin {
-  final terminal = Terminal(
-    maxLines: 20000,
-    mouseHandler: const WheelFixMouseHandler(),
-  );
-  // Button presses are reported by [_onPointerDown] and friends, not xterm:
-  // xterm 4.0.0 reports no drag motion, so agents that select text themselves
-  // (OpenCode) only saw the press while xterm drew its own full-width
-  // selection over their layout.
+  // The tab reports every mouse event to the agent itself (see "mouse
+  // reporting" below), so xterm reports none: xterm 4.0.0 reports no drag
+  // or hover motion, gives the wheel Shift+wheel codes, and places wheel
+  // reports at the pointer's window position instead of its cell (off by
+  // the sidebar and tab strip, so OpenCode scrolled the wrong panel).
+  final terminal = Terminal(maxLines: 20000, mouseHandler: null);
   final _controller = TerminalController(
     pointerInputs: const PointerInputs.none(),
   );
@@ -91,9 +89,16 @@ class _TerminalTabState extends State<TerminalTab>
   TerminalHighlight? _highlight;
 
   /// Button id (0 left, 1 middle, 2 right) held down and reported to the
-  /// agent, with the last cell reported.
+  /// agent, and the last cell a press or motion report named.
   int? _button;
-  CellOffset? _buttonCell;
+  CellOffset? _lastCell;
+
+  /// True while the agent takes wheel events (mouse modes 1000/1002/1003):
+  /// the tab reports the wheel and touchpad, and xterm's own scrolling is off.
+  bool _wheelToAgent = false;
+
+  /// Scroll distance not yet sent as a whole line.
+  double _wheelRest = 0;
 
   @override
   void initState() {
@@ -112,6 +117,7 @@ class _TerminalTabState extends State<TerminalTab>
       if (text != null) Clipboard.setData(ClipboardData(text: text));
     };
     _controller.addListener(_dropSelection);
+    terminal.addListener(_onTerminalChange);
     _session.exitCode.then((code) {
       _exited = true;
       if (!mounted) return;
@@ -190,7 +196,7 @@ class _TerminalTabState extends State<TerminalTab>
     final cell = _cellAt(e.position);
     if (id == null || cell == null) return;
     _button = id;
-    _buttonCell = cell;
+    _lastCell = cell;
     _report(mouseReport(id, cell, terminal.mouseReportMode));
   }
 
@@ -198,8 +204,8 @@ class _TerminalTabState extends State<TerminalTab>
     final id = _button;
     if (id == null || !tracksDrag(terminal.mouseMode)) return;
     final cell = _cellAt(e.position);
-    if (cell == null || cell == _buttonCell) return;
-    _buttonCell = cell;
+    if (cell == null || cell == _lastCell) return;
+    _lastCell = cell;
     _report(mouseReport(id + 32, cell, terminal.mouseReportMode));
   }
 
@@ -209,8 +215,50 @@ class _TerminalTabState extends State<TerminalTab>
     _button = null;
     final mode = terminal.mouseMode;
     if (mode == MouseMode.none || mode == MouseMode.clickOnly) return;
-    final cell = _cellAt(e.position) ?? _buttonCell!;
+    final cell = _cellAt(e.position) ?? _lastCell!;
     _report(mouseReport(id, cell, terminal.mouseReportMode, release: true));
+  }
+
+  /// Motion with no button held, for agents that ask for every motion
+  /// (mode 1003): code 35 is 32 (motion) + 3 (no button).
+  void _onPointerHover(PointerHoverEvent e) {
+    if (terminal.mouseMode != MouseMode.upDownScrollMove) return;
+    final cell = _cellAt(e.position);
+    if (cell == null || cell == _lastCell) return;
+    _lastCell = cell;
+    _report(mouseReport(35, cell, terminal.mouseReportMode));
+  }
+
+  /// Mouse wheel or touchpad scroll by [dy] pixels (> 0 toward newer
+  /// output) at [position]: one wheel report per line, 64 up and 65 down, at
+  /// the cell under the pointer. Without mouse tracking xterm scrolls as
+  /// usual (scrollback, or arrow keys in the alternate screen).
+  void _onWheel(double dy, Offset position) {
+    final cell = _cellAt(position);
+    if (!_wheelToAgent || cell == null) return;
+    final lineHeight = _viewKey.currentState!.renderTerminal.lineHeight;
+    _wheelRest += dy;
+    final lines = _wheelRest ~/ lineHeight;
+    _wheelRest -= lines * lineHeight;
+    for (var i = 0; i < lines.abs(); i++) {
+      _report(mouseReport(lines > 0 ? 65 : 64, cell, terminal.mouseReportMode));
+    }
+  }
+
+  void _onTerminalChange() {
+    final toAgent = terminal.mouseMode.reportScroll;
+    if (toAgent == _wheelToAgent || !mounted) return;
+    setState(() => _wheelToAgent = toAgent);
+    // Reports name cells of the agent's screen (the buffer's last rows), and
+    // the wheel no longer scrolls: bring a scrolled-back view down to it,
+    // after the next layout so the scroll extent includes the new output.
+    if (toAgent) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _scroll.hasClients) {
+          _scroll.jumpTo(_scroll.position.maxScrollExtent);
+        }
+      });
+    }
   }
 
   /// While the agent handles a drag, xterm must not select under it.
@@ -298,21 +346,41 @@ class _TerminalTabState extends State<TerminalTab>
               onPointerMove: _onPointerMove,
               onPointerUp: _onPointerUp,
               onPointerCancel: _onPointerUp,
-              child: TerminalView(
-                terminal,
-                key: _viewKey,
-                controller: _controller,
-                scrollController: _scroll,
-                focusNode: _termFocus,
-                autofocus: true,
-                shortcuts: kTerminalShortcuts,
-                onKeyEvent: _onKey,
-                onTapUp: _onTapUp,
-                theme: terminalTheme,
-                padding: const EdgeInsets.fromLTRB(14, 10, 8, 8),
-                textStyle: TerminalStyle(
-                  fontFamily: Tok.mono,
-                  fontSize: widget.fontSize,
+              onPointerHover: _onPointerHover,
+              onPointerSignal: (e) {
+                if (e is PointerScrollEvent) {
+                  _onWheel(e.scrollDelta.dy, e.position);
+                }
+              },
+              // Touchpads scroll by pan gestures; fingers moving down show
+              // older output, as with a drag.
+              onPointerPanZoomStart: (_) => _wheelRest = 0,
+              onPointerPanZoomUpdate: (e) =>
+                  _onWheel(-e.panDelta.dy, e.position),
+              // While the agent takes the wheel, xterm must not also scroll
+              // its scrollback or, in the alternate screen, send arrow keys.
+              child: ScrollConfiguration(
+                behavior: ScrollConfiguration.of(context).copyWith(
+                  physics: _wheelToAgent
+                      ? const NeverScrollableScrollPhysics()
+                      : null,
+                ),
+                child: TerminalView(
+                  terminal,
+                  key: _viewKey,
+                  controller: _controller,
+                  scrollController: _scroll,
+                  focusNode: _termFocus,
+                  autofocus: true,
+                  shortcuts: kTerminalShortcuts,
+                  onKeyEvent: _onKey,
+                  onTapUp: _onTapUp,
+                  theme: terminalTheme,
+                  padding: const EdgeInsets.fromLTRB(14, 10, 8, 8),
+                  textStyle: TerminalStyle(
+                    fontFamily: Tok.mono,
+                    fontSize: widget.fontSize,
+                  ),
                 ),
               ),
             ),
