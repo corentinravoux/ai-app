@@ -146,7 +146,12 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('close-tab-1')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Stop session'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Stop session'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(state.tabs.length, 1);
     expect(state.active, 0);
@@ -181,7 +186,12 @@ void main() {
     expect(state.tabs.length, 1);
     await tester.tap(find.byKey(const ValueKey('close-tab-0')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Stop session'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Stop session'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(state.tabs, isEmpty);
   });
@@ -272,6 +282,25 @@ void main() {
     final view = tester.widget<TerminalTab>(find.byType(TerminalTab));
     expect(view.fontSize, state.fontSize);
     expect(view.onZoom, isNotNull);
+  });
+
+  testWidgets('a small window puts the menu away and restarts nothing', (
+    tester,
+  ) async {
+    final state = await pump(tester, makeState());
+    state.open(state.profiles.first, tmp.path);
+    await tester.pump();
+    await tester.binding.setSurfaceSize(const Size(500, 700));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('open-pi-alcf')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('open-menu')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('open-pi-alcf')), findsOneWidget);
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('open-pi-alcf')), findsOneWidget);
+    expect(started.length, 1);
+    expect(find.byType(TerminalTab), findsOneWidget);
   });
 
   testWidgets('sidebar shows the remembered Pi model', (tester) async {

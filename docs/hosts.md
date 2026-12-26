@@ -1,13 +1,13 @@
 # Model hosts
 
-A **model host** is a machine that runs llama-server for AI App: this PC
+A **model host** is a machine that runs llama-server for AI app: this PC
 today, a mini AI PC later. Agents always run on the machine where the app
 runs (your laptop, or the host itself); only the model is on the host.
 
 ```
  laptop (or the host itself)                       model host
 ┌──────────────────────────────┐                  ┌───────────────────────────────┐
-│ AI App                       │   ssh (control)  │ llm-host  start/stop/status   │
+│ AI app                       │   ssh (control)  │ llm-host  start/stop/status   │
 │  ├ tab: Pi        ─┐         │ ───────────────► │   └ llama-server 127.0.0.1    │
 │  ├ tab: OpenCode  ─┼► 127.0.0.1:19931 ══ssh -L══════► :9931  (one recipe)       │
 │  └ tab: Claude    ─┘         │   over Tailscale │ recipes: ~/.config/llm-host/  │
@@ -76,7 +76,7 @@ model loads at all.
    end `ready`.
 5. **Network** (only for use from another machine): SSH server and
    Tailscale, see below.
-6. **AI App → Add host.** On this machine choose *This machine*; from the
+6. **AI app → Add a computer…** On this machine choose *This machine*; from the
    laptop choose *Over SSH* with the host's SSH name. **Test** must answer
    `ready: …` or `reachable, no model running`.
 
@@ -119,7 +119,7 @@ ssh -o BatchMode=yes pc -- llm-host status   # must print a status line
 
 If the last command says `llm-host: command not found`, the non-interactive
 shell lacks `~/.local/bin` on `PATH`: set the host's *llm-host command* in
-AI App to the absolute path (`/home/<user>/.local/bin/llm-host`).
+AI app to the absolute path (`/home/<user>/.local/bin/llm-host`).
 
 If the lab forbids Tailscale: any SSH route works (a reverse tunnel through a
 machine both sides reach, a `ProxyJump`). The app only needs an SSH name that

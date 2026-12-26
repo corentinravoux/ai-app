@@ -1,10 +1,12 @@
-# AI App
+<img src="lib/look/icon.svg" width="96" alt="">
+
+# AI app
 
 [![CI](https://github.com/corentinravoux/ai-app/actions/workflows/ci.yml/badge.svg)](https://github.com/corentinravoux/ai-app/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-One desktop window for AI coding agents. AI App opens **Claude Code, Pi,
-OpenCode and Codex** in terminal tabs, side by side, and runs each one on the
+One desktop window for AI coding agents. AI app opens **Claude Code, Pi,
+OpenCode and Codex** in terminals, side by side, and runs each one on the
 model you choose:
 
 - **ALCF Inference Endpoints**: large open models on Argonne's clusters
@@ -15,8 +17,8 @@ model you choose:
 
 Every agent gets a configuration of its own, built by the app. Your normal
 settings (`~/.claude`, `~/.pi`, `~/.config/opencode`, `~/.codex`) are never
-changed, and a tab never silently uses another backend: the bar above each
-tab says where its requests go.
+changed, and a session never silently uses another backend: the line above each
+terminal says where its requests go. The app is dark or light, as the system is.
 
 | | Linux | macOS | Windows |
 |---|---|---|---|
@@ -57,7 +59,7 @@ cd ai-app
 ./scripts/install-linux.sh        # FLUTTER=/path/to/flutter/bin/flutter if not on PATH
 ```
 
-Start **AI App** from your applications menu. To update: `git pull` and run
+Start **AI app** from your applications menu. To update: `git pull` and run
 the script again; your settings are kept.
 
 Ubuntu 23.10 and later, if you use Codex: `./scripts/install-apparmor.sh`
@@ -87,7 +89,7 @@ git clone https://github.com/corentinravoux/ai-app; cd ai-app
 powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1
 ```
 
-Start **AI App** from the Start menu. ALCF is not available on Windows.
+Start **AI app** from the Start menu. ALCF is not available on Windows.
 
 **Known problem: agent tabs do not start correctly yet.** The terminal
 library (flutter_pty 0.4.2) builds the Windows command line without
@@ -107,27 +109,28 @@ alcf-tokens login inference     # log in again about every 30 days
 
 ## First use
 
-The left sidebar has three groups.
+The menu on the left lists the sessions that are open, then what can be
+started, by place.
 
-- **ALCF inference**: Claude, Pi, Codex and OpenCode served by ALCF.
-  1. Click **Configure** next to an agent.
-  2. Pick a cluster and a model. The badge next to each model says whether
+- **New, on ALCF**: Pi, OpenCode, Codex and Claude Code served by ALCF.
+  1. Click **choose** at the end of an agent's row.
+  2. Pick a cluster and a model. The word next to each model says whether
      it is running, queued (the first answer can take minutes while it
      loads) or offline.
   3. Click **Configure**. The app runs `alcf-ai agent configure` in its own
      folder and checks that your real settings files did not change.
-  4. Click **▶**, choose the folder to work in, and the agent starts in a
-     new tab.
-- **Model hosts**: one row per machine that serves a model, showing what
-  runs there, its context window and GPU memory. Start, switch or stop the
-  model from the row, then click **▶** on Pi, OpenCode or Claude below it.
+  4. Click the agent, choose the folder to work in, and it starts. The
+     model at the end of its row opens the choice again.
+- **New, on** *a computer*: one group per machine that serves a model, with
+  what runs there, its context window and GPU memory. Start, switch or stop
+  the model there, then click Pi, OpenCode or Claude Code below it.
   See [Your own model hosts](#your-own-model-hosts).
-- **Your Claude accounts**: Claude Code with your usual login, launched as
+- **New, on your accounts**: Claude Code with your usual login, launched as
   is. The app finds `~/.claude` and every `~/.claude-<name>` folder that
   holds a login (see [Settings](#settings)).
 
-If the ALCF login has expired, a banner offers **Log in**; the app checks it
-every 3 hours. Agents marked "Not installed" were not found on your `PATH`
+If the ALCF login has expired, the top of the page offers **Log in**; the app
+checks it every 3 hours. Agents marked "not installed" were not found on your `PATH`
 or in the usual install folders (`~/.local/bin`, `~/.npm-global/bin`,
 `~/opt/node/bin`, `~/.opencode/bin`, `~/.bun/bin`, `~/.cargo/bin`, Homebrew
 on macOS, `%APPDATA%\npm` on Windows).
@@ -138,26 +141,32 @@ on macOS, `%APPDATA%\npm` on Windows).
 |---|---|
 | Ctrl+Shift+C / Ctrl+Shift+V | copy selection / paste |
 | Ctrl+Shift+A | select all output |
-| Ctrl+Shift+F | find in output (Enter next, Shift+Enter previous, Esc close) |
+| Ctrl+Shift+F, or the magnifier | find in the output (Enter next, Shift+Enter previous, Esc close) |
 | Ctrl+= / Ctrl+- / Ctrl+0 | bigger / smaller / default text |
 | Ctrl+click on a link | open it in the browser |
 
 Plain Ctrl+A, Ctrl+C and Ctrl+V go to the agent, as in any terminal.
 
-**Split view.** Every pane's "Runs on" bar has two buttons: split right
-and split down. Split as often as you like, as in VS Code. You can also
-drag a tab from the tab bar onto a pane: drop it in the middle to show it
-there, or on a pane's left, right, top or bottom edge to split that side
-(a blue outline shows where it will land). A tab already shown in another
-pane swaps with the one it is dropped on. Click a pane to make it the
-active one: tabs you pick and new sessions go there (its bar has a blue top
-line). Drag a divider to resize; double-click it to even the two sides. The
-× on a pane's bar closes the pane; its session keeps running in its tab.
+A session is called after its folder. When two share one, the menu adds the
+agent. Point at a session in the menu to stop or close it.
+
+**Split view.** Above every terminal, two buttons split it: right and down.
+Split as often as you like, as in VS Code. You can also drag a session from
+the menu onto a pane: drop it in the middle to show it there, or on a pane's
+left, right, top or bottom edge to split that side (an outline shows where it
+will land). A session already shown in another pane swaps with the one it is
+dropped on. Click a pane to make it the active one: sessions you pick and new
+ones go there (its name is the bright one). Drag the line between two panes to
+resize; double-click it to even them. The × of a pane closes the pane; its
+session keeps running, and stays in the menu.
+
+In a small window the menu goes behind a button, and the open sessions are at
+the top.
 
 - Each agent starts on the model you picked in Configure.
 - The app asks before closing a running session, and offers **Restart** on
   one that ended.
-- When all tabs are closed, it offers to reopen the sessions from last time.
+- When all sessions are closed, it offers to reopen the sessions from last time.
 - The new-session window lists your recent folders and has a **Browse**
   button.
 
@@ -190,7 +199,7 @@ is on the host.
 ```
  laptop (or the host itself)                     model host
  ┌──────────────────────────┐                   ┌─────────────────────────────┐
- │ AI App                   │  ssh: llm-host …  │ llm-host  start/stop/probe  │
+ │ AI app                   │  ssh: llm-host …  │ llm-host  start/stop/probe  │
  │  tabs: Pi, OpenCode,     │ ────────────────► │   └ llama-server 127.0.0.1  │
  │        Claude ─► 127.0.0.1:19931 ═ ssh -L ═══════► :9931                   │
  └──────────────────────────┘   (Tailscale)     └─────────────────────────────┘
@@ -201,20 +210,20 @@ is on the host.
 a model, `scripts/install-host.sh`, writing recipes and, for remote use,
 SSH over Tailscale. On that machine the app then shows **This machine**.
 
-**Use it from another computer**: click **Add host**, choose *Over SSH*,
+**Use it from another computer**: click **Add a computer…**, choose *Over SSH*,
 enter the host's SSH name (`pc`, or `user@pc.tailnet.ts.net`), click
 **Test**, then **Save**. The app keeps an SSH tunnel open to the host's
 server. Nothing is exposed to the network, and no key or token is needed
 beyond your SSH key.
 
-**On the host's row**:
+**Under the host's name**:
 
 | control | does |
 |---|---|
-| ▶ / ⇄ menu | start a recipe, or switch to another (asks first if tabs use the model) |
-| ■ | stop the model |
-| probe | checks a structured tool call, the Claude endpoint and the speed |
-| log | the end of the server's log, e.g. why a model failed to start |
+| Start a model, Switch | start a recipe, or switch to another (asks first if sessions use the model) |
+| Stop model | stop it |
+| Test | checks a structured tool call, the Claude endpoint and the speed |
+| Log | the end of the server's log, e.g. why a model failed to start |
 | ✎ | edit or remove the host |
 
 **What each agent gets.** The app writes the agent's configuration from
@@ -247,8 +256,8 @@ your project for web-heavy Pi sessions.
 
 ## Share your Claude instructions (optional)
 
-Claude on ALCF starts without your `CLAUDE.md`, commands and skills (the
-sidebar shows a hint while that is so). To reuse them, link them into the
+Claude on ALCF starts without your `CLAUDE.md`, commands and skills (its
+Configure window says so while that is the case). To reuse them, link them into the
 app's Claude folder:
 
 ```bash
@@ -339,7 +348,7 @@ To uninstall, delete those. To start the ALCF setup over, delete
 
 | you see | do |
 |---|---|
-| "Needs alcf-ai" | install the ALCF tools, then restart the app |
+| "alcf-ai is not installed" | install the ALCF tools, then restart the app |
 | "ALCF login needed" | click **Log in**, or run `alcf-tokens login inference` |
 | a model "queued" or "offline" | pick a running one, or wait: ALCF loads models on demand |
 | Codex: `bwrap: loopback: Failed RTM_NEWADDR` | run `./scripts/install-apparmor.sh`, restart the app |
@@ -347,9 +356,9 @@ To uninstall, delete those. To start the ALCF setup over, delete
 | no models listed in Configure | check `alcf-ai ls-models minerva` works in a terminal |
 | a host shows "llm-host is not installed" | install it on the host ([docs/hosts.md](docs/hosts.md)); over SSH, set the host's llm-host command to `~/.local/bin/llm-host` |
 | a host is unreachable | `ssh -o BatchMode=yes <host> -- llm-host status` must work in a terminal |
-| "Tunnel: port 19931 is already in use" | another program (or an old app) holds the port: close it, or edit the host's local port |
-| a model fails to start | open the host's **log**: often out of GPU memory; use a recipe with more `--n-cpu-moe` or a smaller window |
-| tool calls show up as text | click **probe**; see the llama.cpp notes in [docs/local-wire-notes.md](docs/local-wire-notes.md) |
+| "The tunnel … is not open: port 19931 is already in use" | another program (or an old app) holds the port: close it, or edit the host's local port |
+| a model fails to start | open the host's **Log**: often out of GPU memory; use a recipe with more `--n-cpu-moe` or a smaller window |
+| tool calls show up as text | click **Test**; see the llama.cpp notes in [docs/local-wire-notes.md](docs/local-wire-notes.md) |
 
 ## Development
 
@@ -366,6 +375,7 @@ dart run tool/e2e_configure.dart claude pi                    # real ALCF config
 |---|---|
 | `lib/core/` | pure Dart: profiles, launch environments, ALCF CLI, model hosts, tunnels, agent configs, platform paths |
 | `lib/app/`, `lib/ui/` | app state and Flutter UI |
+| `lib/look/` | colours, sizes, controls, fonts and logo: generated, the same for all my apps, not edited here |
 | `host/` | `llm_host.py` and its tests (a fake llama-server) |
 | `tools/` | `webread` |
 | `scripts/` | install scripts per platform, `install-host.sh` |
