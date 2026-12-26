@@ -3,23 +3,23 @@ import 'package:xterm/xterm.dart';
 
 /// Design tokens. One dark theme: the app is a frame around terminals.
 ///
-/// Cool ink-slate base (not neutral near-black), one cobalt accent for
+/// Neutral near-black base, shared with the other apps, one cobalt accent for
 /// focus and selection, and three status colours that only ever mean
 /// model state (running / queued / offline) or an error.
 abstract final class Tok {
-  static const bg = Color(0xFF161A22); // terminal + canvas
-  static const rail = Color(0xFF1C212B); // sidebar
-  static const raised = Color(0xFF242A36); // hover, active tile, tab
-  static const line = Color(0xFF2D3442);
-  static const text = Color(0xFFE4E7ED);
-  static const muted = Color(0xFF959DAB);
-  static const faint = Color(0xFF636B7A);
+  static const bg = Color(0xFF0F0F0F); // terminal + canvas
+  static const rail = Color(0xFF1A1A1A); // sidebar
+  static const raised = Color(0xFF333333); // hover, active tile, tab
+  static const line = Color(0xFF383838);
+  static const text = Color(0xFFF0EFEC);
+  static const muted = Color(0xFFC4C3BE);
+  static const faint = Color(0xFFA5A49F);
   static const accent = Color(0xFF6F9BEA); // cobalt
-  static const running = Color(0xFF7DC49B);
-  static const queued = Color(0xFFE0B65E);
-  static const danger = Color(0xFFE47F7A);
+  static const running = Color(0xFF5CCB8E);
+  static const queued = Color(0xFFE9B45A);
+  static const danger = Color(0xFFFF7A6E);
 
-  static const ui = 'Atkinson';
+  static const ui = 'Barlow';
   static const mono = 'JetBrains Mono';
 
   static const radius = 6.0; // one radius everywhere: tiles, buttons, dialog
@@ -89,7 +89,7 @@ const terminalTheme = TerminalTheme(
   selection: Color(0x556F9BEA),
   foreground: Tok.text,
   background: Tok.bg,
-  black: Color(0xFF1C212B),
+  black: Color(0xFF1A1A1A),
   red: Color(0xFFE47F7A),
   green: Color(0xFF7DC49B),
   yellow: Color(0xFFE0B65E),
