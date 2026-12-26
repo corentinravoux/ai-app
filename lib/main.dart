@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:ui' show AppExitResponse;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'app/app_state.dart';
@@ -16,11 +17,22 @@ import 'core/pty.dart';
 import 'core/runner.dart';
 import 'core/sandbox.dart';
 import 'core/tunnel.dart';
+import 'look/look.dart';
 import 'ui/configure_dialog.dart';
 import 'ui/home_page.dart';
-import 'ui/theme.dart';
 
 Future<void> main() async {
+  LicenseRegistry.addLicense(
+    () => Stream.fromIterable(const [
+      LicenseEntryWithLineBreaks(
+        ['Barlow'],
+        'Copyright 2017 The Barlow Project Authors. SIL Open Font License 1.1.',
+      ),
+      LicenseEntryWithLineBreaks([
+        'IBM Plex Mono',
+      ], 'Copyright 2017 IBM Corp. SIL Open Font License 1.1.'),
+    ]),
+  );
   final os = currentOs();
   final realHome = homeDir(Platform.environment, os);
   // Agents installed in ~/.opencode/bin and the like are often missing from
@@ -171,9 +183,10 @@ class AiApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'AI App',
+    title: 'AI app',
     debugShowCheckedModeBanner: false,
-    theme: buildTheme(),
+    theme: lookTheme(Look.light),
+    darkTheme: lookTheme(Look.dark),
     home: HomePage(state: state, onConfigure: onConfigure),
   );
 }

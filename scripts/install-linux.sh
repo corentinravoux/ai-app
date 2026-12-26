@@ -44,13 +44,13 @@ install -m 755 "$here/tools/webread" "$data/ai-app/bin/webread"
 install -m 755 "$here/tools/websearch" "$data/ai-app/bin/websearch"
 
 cp "$here/assets/icon/ai-app.png" "$hicolor/512x512/apps/$app_id.png"
-cp "$here/assets/icon/ai-app.svg" "$hicolor/scalable/apps/$app_id.svg"
+cp "$here/lib/look/icon.svg" "$hicolor/scalable/apps/$app_id.svg"
 
 # Named after the application id, which GNOME uses to match the window.
 cat > "$apps/$app_id.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
-Name=AI App
+Name=AI app
 Comment=Coding agents on ALCF or your own model hosts, without touching your Claude setup
 Exec=$dest/ai_app
 Icon=$app_id

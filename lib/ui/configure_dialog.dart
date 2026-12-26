@@ -5,9 +5,15 @@ import '../core/agents.dart';
 import '../core/alcf_cli.dart';
 import '../core/app_store.dart';
 import '../core/profiles.dart';
-import 'theme.dart';
+import '../look/look.dart';
+import 'parts.dart';
 
 const kPluginsLabel = 'Include plugins & hooks (uses much more context)';
+
+/// Shown while the ALCF Claude has no CLAUDE.md of its own (README:
+/// "Share your Claude instructions").
+const kSharedConfigHint =
+    'To reuse your CLAUDE.md, commands and skills, link them in: see README';
 
 /// Picks cluster and model, then runs the sandboxed `alcf-ai agent configure`.
 Future<void> showConfigureDialog(
@@ -134,83 +140,80 @@ class _ConfigureDialogState extends State<_ConfigureDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
+    final small = context.words.bodySmall;
     return AlertDialog(
-      title: Text('Configure ${widget.profile.label}', style: t.titleMedium),
+      title: Text('Configure ${agentAndPlace(widget.profile)}'),
       scrollable: true,
       content: SizedBox(
         width: 480,
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
               'Settings are written to the app folder, not to your own '
               '${widget.profile.kind.exe} setup.',
-              style: t.bodySmall,
             ),
-            const SizedBox(height: 18),
-            const Text('Cluster'),
-            const SizedBox(height: 6),
-            DropdownButtonFormField<String>(
-              key: const ValueKey('cluster-dropdown'),
-              initialValue: _cluster,
-              items: [
-                for (final c in kClusters)
-                  DropdownMenuItem(value: c, child: Text(c)),
-              ],
-              onChanged: _busy
-                  ? null
-                  : (c) {
-                      if (c == null || c == _cluster) return;
-                      setState(() => _cluster = c);
-                      _load();
-                    },
-            ),
-            const SizedBox(height: 14),
-            const Text('Model'),
-            const SizedBox(height: 6),
-            _modelField(t),
-            if (_isClaude) ...[
-              const SizedBox(height: 6),
-              Text(
-                'Only models that speak the Anthropic API are listed.',
-                style: t.bodySmall,
+            const SizedBox(height: LookSpace.xl),
+            Labelled(
+              'Cluster',
+              child: DropdownButtonFormField<String>(
+                key: const ValueKey('cluster-dropdown'),
+                initialValue: _cluster,
+                style: context.words.bodyMedium,
+                icon: const Icon(Icons.expand_more_rounded),
+                items: [
+                  for (final c in kClusters)
+                    DropdownMenuItem(value: c, child: Text(c)),
+                ],
+                onChanged: _busy
+                    ? null
+                    : (c) {
+                        if (c == null || c == _cluster) return;
+                        setState(() => _cluster = c);
+                        _load();
+                      },
               ),
+            ),
+            const SizedBox(height: LookSpace.l),
+            Labelled('Model', child: _modelField()),
+            if (_isClaude) ...[
+              const SizedBox(height: LookSpace.xs),
               Text(
+                'Only models that speak the Anthropic API are listed. '
                 'Default, Opus, Sonnet and Haiku in /model use this model; '
                 'the other models listed here are added below them.',
-                style: t.bodySmall,
+                style: small,
               ),
-            ],
-            const SizedBox(height: 10),
-            if (_isClaude)
+              const SizedBox(height: LookSpace.m),
               CheckboxListTile(
                 key: const ValueKey('plugins-box'),
-                contentPadding: EdgeInsets.zero,
                 controlAffinity: ListTileControlAffinity.leading,
-                dense: true,
                 value: _plugins,
                 onChanged: _busy
                     ? null
                     : (v) => setState(() => _plugins = v ?? false),
                 title: const Text(kPluginsLabel),
               ),
+              if (!widget.state.sandbox.sharedConfigLinked) ...[
+                const SizedBox(height: LookSpace.xs),
+                Text(kSharedConfigHint, style: small),
+              ],
+            ],
             if (_outcome != null) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: LookSpace.l),
               _OutcomeView(outcome: _outcome!),
             ],
           ],
         ),
       ),
       actions: [
-        TextButton(
+        ElevatedButton(
           onPressed: _busy ? null : () => Navigator.pop(context),
-          style: TextButton.styleFrom(foregroundColor: Tok.muted),
           child: const Text('Cancel'),
         ),
         if (_outcome case _Message(login: true))
-          OutlinedButton(
+          ElevatedButton(
             onPressed: () {
               Navigator.pop(context);
               widget.state.openLogin();
@@ -220,30 +223,27 @@ class _ConfigureDialogState extends State<_ConfigureDialog> {
         FilledButton(
           key: const ValueKey('configure-submit'),
           onPressed: (_busy || _loading || _model == null) ? null : _submit,
-          child: Text(_busy ? 'Configuring' : 'Configure'),
+          child: Text(_busy ? 'Configuring…' : 'Configure'),
         ),
       ],
     );
   }
 
-  Widget _modelField(TextTheme t) {
+  Widget _modelField() {
     if (_loading) {
-      return Container(
-        height: 40,
-        alignment: Alignment.centerLeft,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
-          border: Border.all(color: Tok.line),
-          borderRadius: BorderRadius.circular(Tok.radius),
+      return InputDecorator(
+        decoration: const InputDecoration(),
+        child: Text(
+          'Loading models from $_cluster…',
+          style: context.words.bodyMedium!.copyWith(color: context.look.muted),
         ),
-        child: Text('Loading models from $_cluster', style: t.bodySmall),
       );
     }
     if (_models.isEmpty) {
-      return Text(
+      return Said(
         'No models found on $_cluster. Check your ALCF login, or pick '
         'another cluster.',
-        style: t.bodySmall?.copyWith(color: Tok.queued),
+        warning: true,
       );
     }
     // Keyed by cluster: a form field reads initialValue only once, so a new
@@ -254,6 +254,8 @@ class _ConfigureDialogState extends State<_ConfigureDialog> {
         key: const ValueKey('model-dropdown'),
         initialValue: _model,
         isExpanded: true,
+        style: context.words.bodyMedium,
+        icon: const Icon(Icons.expand_more_rounded),
         items: [
           for (final m in _models)
             DropdownMenuItem(
@@ -278,16 +280,17 @@ class _StatusLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final look = context.look;
     final (text, color) = switch (status) {
-      ModelStatus.running => ('running', Tok.running),
-      ModelStatus.queued => ('queued', Tok.queued),
-      ModelStatus.offline => ('offline', Tok.faint),
-      ModelStatus.unknown => ('', Tok.faint),
+      ModelStatus.running => ('running', look.good),
+      ModelStatus.queued => ('queued', look.warning),
+      ModelStatus.offline => ('offline', look.muted),
+      ModelStatus.unknown => ('', look.muted),
     };
     if (text.isEmpty) return const SizedBox.shrink();
-    return Text(
-      text,
-      style: TextStyle(fontSize: 12, color: color, fontWeight: FontWeight.w700),
+    return Padding(
+      padding: const EdgeInsets.only(left: LookSpace.m),
+      child: Text(text, style: context.words.bodySmall!.copyWith(color: color)),
     );
   }
 }
@@ -297,33 +300,25 @@ class _OutcomeView extends StatelessWidget {
   final _Outcome outcome;
 
   @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    return switch (outcome) {
-      _Message(:final text) => Text(
-        text,
-        style: t.bodyMedium?.copyWith(color: Tok.queued),
-      ),
-      _Touched(:final paths) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+  Widget build(BuildContext context) => switch (outcome) {
+    _Message(:final text) => Said(text, warning: true),
+    _Touched(:final paths) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Said(
+          'Stopped: alcf-ai changed your own config. For each file below, '
+          'a .bak.* copy sits next to it: restore it.',
+        ),
+        const SizedBox(height: LookSpace.s),
+        for (final p in paths)
           Text(
-            'Stopped: alcf-ai changed your own config. For each file below, '
-            'a .bak.* copy sits next to it: restore it.',
-            style: t.bodyMedium?.copyWith(color: Tok.danger),
-          ),
-          const SizedBox(height: 6),
-          for (final p in paths)
-            Text(
-              p,
-              style: const TextStyle(
-                color: Tok.danger,
-                fontFamily: Tok.mono,
-                fontSize: 12.5,
-              ),
+            p,
+            style: context.words.bodySmall!.copyWith(
+              color: context.look.bad,
+              fontFamily: lookFontCode,
             ),
-        ],
-      ),
-    };
-  }
+          ),
+      ],
+    ),
+  };
 }

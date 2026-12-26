@@ -2,20 +2,30 @@ import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
 import '../core/agents.dart';
+import '../core/host_client.dart';
 import '../core/hosts.dart';
 import '../core/local_launch.dart';
+import '../look/look.dart';
 import 'host_tile.dart';
-import 'theme.dart';
+import 'parts.dart';
 
-/// Shown while the ALCF Claude has no CLAUDE.md of its own (README:
-/// "Share your Claude instructions").
-const kSharedConfigHint =
-    'To reuse your CLAUDE.md, commands and skills, link them in: see README';
+/// The order of the agents in each group.
+const _order = [
+  AgentKind.pi,
+  AgentKind.opencode,
+  AgentKind.codex,
+  AgentKind.qwen,
+  AgentKind.claude,
+];
 
+/// The menu: the sessions that are open, then what can be started and where.
 class Sidebar extends StatelessWidget {
   const Sidebar({
     super.key,
     required this.state,
+    required this.onSelect,
+    required this.onClose,
+    required this.onDragging,
     required this.onOpen,
     required this.onConfigure,
     this.onEditHost,
@@ -23,6 +33,9 @@ class Sidebar extends StatelessWidget {
   });
 
   final AppState state;
+  final ValueChanged<int> onSelect;
+  final ValueChanged<int> onClose;
+  final ValueChanged<bool> onDragging;
   final void Function(ProfileStatus) onOpen;
   final void Function(ProfileStatus) onConfigure;
 
@@ -32,261 +45,289 @@ class Sidebar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final alcf = state.statuses.where((s) => s.profile.isAlcf);
+    final alcf = [
+      for (final kind in _order)
+        ...state.statuses.where(
+          (s) => s.profile.isAlcf && s.profile.kind == kind,
+        ),
+    ];
     final native = state.statuses.where((s) => s.profile.isNative);
-    final hostsShown = state.hostClient != null;
-    return Container(
-      width: 260,
-      decoration: const BoxDecoration(
-        color: Tok.rail,
-        border: Border(right: BorderSide(color: Tok.line)),
-      ),
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(10, 18, 10, 18),
-        children: [
+    return LookSide(
+      logo: const Logo(),
+      name: 'AI app',
+      last: [
+        if (onAddHost != null && state.hostClient != null)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Text(
-              'AI App',
-              style: Theme.of(context).textTheme.titleMedium
-                  ?.copyWith(fontSize: 17),
+            padding: const EdgeInsets.only(top: LookSpace.s),
+            child: MenuRow(
+              'Add a computer…',
+              key: const ValueKey('add-host'),
+              onTap: onAddHost,
             ),
           ),
-          const SizedBox(height: 4),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: _LoginLine(state: state),
-          ),
-          const SizedBox(height: 22),
-          const _Group('ALCF inference'),
-          for (final s in alcf) _tile(context, s),
-          const SizedBox(height: 18),
-          if (hostsShown) ...[
-            const _Group('Model hosts'),
-            for (final h in state.hosts) ...[
-              HostTile(
-                state: state,
-                host: h,
-                onEdit: onEditHost == null ? null : () => onEditHost!(h),
-              ),
-              for (final s in state.statuses.where(
-                (s) => s.profile.hostId == h.id,
-              ))
-                Padding(
-                  padding: const EdgeInsets.only(left: 16),
-                  child: _tile(context, s),
-                ),
-              const SizedBox(height: 6),
-            ],
-            if (onAddHost != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: TextButton.icon(
-                  key: const ValueKey('add-host'),
-                  onPressed: onAddHost,
-                  icon: const Icon(Icons.add_rounded, size: 18),
-                  label: const Text('Add host'),
-                ),
-              ),
-            const SizedBox(height: 18),
-          ],
-          const _Group('Your Claude accounts'),
-          for (final s in native) _tile(context, s),
-        ],
-      ),
-    );
-  }
-
-  Widget _tile(BuildContext context, ProfileStatus s) => _ProfileTile(
-    state: state,
-    status: s,
-    onOpen: onOpen,
-    onConfigure: onConfigure,
-  );
-}
-
-class _LoginLine extends StatelessWidget {
-  const _LoginLine({required this.state});
-  final AppState state;
-
-  @override
-  Widget build(BuildContext context) {
-    final (text, color) = !state.alcfAvailable
-        ? (state.alcfMissing, Tok.danger)
-        : state.alcfLoggedIn
-        ? ('Signed in to ALCF', Tok.running)
-        : ('Not signed in to ALCF', Tok.queued);
-    return Row(
+      ],
       children: [
-        Container(
-          width: 7,
-          height: 7,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        if (state.tabs.isNotEmpty) const MenuGroup('Open', first: true),
+        for (var i = 0; i < state.tabs.length; i++) _session(context, i),
+        MenuGroup(
+          'New, on ALCF',
+          first: state.tabs.isEmpty,
+          end: state.alcfAvailable
+              ? Text(
+                  state.alcfLoggedIn ? 'signed in' : 'not signed in',
+                  style: context.words.bodySmall!.copyWith(
+                    color: state.alcfLoggedIn ? null : context.look.warning,
+                  ),
+                )
+              : null,
         ),
-        const SizedBox(width: 8),
-        Flexible(
-          child: Text(text, style: Theme.of(context).textTheme.bodySmall),
-        ),
+        if (!state.alcfAvailable) MenuWords(state.alcfMissing),
+        for (final s in alcf) _alcf(context, s),
+        if (state.hostClient != null)
+          for (final h in state.hosts) ..._host(context, h),
+        if (native.isNotEmpty) const MenuGroup('New, on your accounts'),
+        for (final s in native)
+          _agent(
+            context,
+            s,
+            end: Text(placeOf(s.profile)),
+            why: 'New session. ${state.describeRoute(s.profile)}',
+          ),
       ],
     );
   }
+
+  Widget _session(BuildContext context, int i) {
+    final t = state.tabs[i];
+    final pane = state.paneOf(i);
+    final note = sessionNote(t, state);
+    final row = MenuRow(
+      sessionName(t, state),
+      on: pane != null && pane == state.focus,
+      shown: pane != null,
+      why: '${sessionRoute(t)}, in ${tilde(t.spec.cwd, state)}',
+      onTap: () => onSelect(i),
+      end: note == null
+          ? null
+          : Text(note, style: TextStyle(color: context.look.muted)),
+      over: IconButton(
+        key: ValueKey('close-tab-$i'),
+        tooltip: t.running ? 'Stop session' : 'Close session',
+        style: const ButtonStyle(
+          minimumSize: WidgetStatePropertyAll(Size.square(24)),
+          fixedSize: WidgetStatePropertyAll(Size.square(24)),
+        ),
+        onPressed: () => onClose(i),
+        icon: const Icon(Icons.close_rounded, size: 17),
+      ),
+    );
+    return SessionDrag(
+      key: ValueKey('tab-chip-$i'),
+      id: t.id,
+      name: sessionName(t, state),
+      onDragging: onDragging,
+      child: row,
+    );
+  }
+
+  /// An agent on ALCF: the row starts it, the model at its end opens the
+  /// choice of model and cluster. Before a model is chosen, both open it.
+  Widget _alcf(BuildContext context, ProfileStatus s) {
+    final id = s.profile.id;
+    if (!s.installed || !state.alcfAvailable) return _agent(context, s);
+    if (!s.configured) {
+      return MenuRow(
+        agentName(s.profile),
+        key: ValueKey('setup-$id'),
+        start: true,
+        why: 'Choose its cluster and model first',
+        onTap: () => onConfigure(s),
+        end: const _Model('choose'),
+      );
+    }
+    final c = state.choiceFor(s.profile);
+    return _agent(
+      context,
+      s,
+      end: _Choice(
+        key: ValueKey('configure-$id'),
+        model: c == null ? 'change' : c.model.split('/').last,
+        tooltip: [
+          if (c != null) '${c.cluster}, model ${c.model}.',
+          'Change model or cluster',
+        ].join(' '),
+        onPressed: () => onConfigure(s),
+      ),
+    );
+  }
+
+  List<Widget> _host(BuildContext context, ModelHost h) {
+    final agents = state.statuses.where((s) => s.profile.hostId == h.id);
+    final reasons = {for (final s in agents) s.profile.id: _blocked(s)};
+    // What stops several agents is said once, under the name of the machine.
+    final all = reasons.values.nonNulls;
+    final shared = all
+        .where((r) => all.where((x) => x == r).length > 1)
+        .firstOrNull;
+    final ready = state.statusOfHost(h.id)?.state == ServerState.ready;
+    return [
+      HostTile(
+        state: state,
+        host: h,
+        problem: ready ? shared : null,
+        onEdit: onEditHost == null ? null : () => onEditHost!(h),
+      ),
+      for (final s in agents) ...[
+        _agent(context, s),
+        if (reasons[s.profile.id] case final why?
+            when ready && s.installed && why != shared)
+          MenuWords(_short(s, why), inside: true),
+      ],
+    ];
+  }
+
+  /// Why a local profile cannot open, or null.
+  String? _blocked(ProfileStatus s) =>
+      switch (s.profile.isLocal ? state.readinessOf(s.profile) : null) {
+        LocalBlocked(:final reason) => reason,
+        _ => null,
+      };
+
+  /// The size of the window is said above: under the row, what it needs.
+  String _short(ProfileStatus s, String why) {
+    final ctx = state.statusOfHost(s.profile.hostId!)?.ctx;
+    final needs = s.profile.localAgent!.minCtx;
+    return ctx != null && ctx < needs
+        ? 'Needs a ${needs ~/ 1024}K window'
+        : why;
+  }
+
+  Widget _agent(
+    BuildContext context,
+    ProfileStatus s, {
+    Widget? end,
+    String? why,
+  }) {
+    final id = s.profile.id;
+    final can = state.canOpen(s);
+    return MenuRow(
+      agentName(s.profile),
+      key: ValueKey('open-$id'),
+      start: true,
+      why: can
+          ? (why ?? 'New session')
+          : !s.installed
+          ? '${s.profile.kind.exe} is not installed'
+          : _blocked(s) ?? state.alcfMissing,
+      onTap: can ? () => onOpen(s) : null,
+      end: s.installed ? end : const Text('not installed'),
+    );
+  }
 }
 
-class _Group extends StatelessWidget {
-  const _Group(this.label);
-  final String label;
+/// A session taken from its row to a pane, or to its edge.
+class SessionDrag extends StatelessWidget {
+  const SessionDrag({
+    super.key,
+    required this.id,
+    required this.name,
+    required this.onDragging,
+    required this.child,
+  });
+
+  final int id;
+  final String name;
+  final ValueChanged<bool> onDragging;
+  final Widget child;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
-    child: Text(
-      label,
-      style: Theme.of(context).textTheme.bodySmall
-          ?.copyWith(color: Tok.faint, fontWeight: FontWeight.w700),
+  Widget build(BuildContext context) => Draggable<int>(
+    data: id,
+    // Drop zones are found from the pointer, so anchor the feedback there.
+    dragAnchorStrategy: pointerDragAnchorStrategy,
+    onDragStarted: () => onDragging(true),
+    onDragEnd: (_) => onDragging(false),
+    onDraggableCanceled: (_, _) => onDragging(false),
+    feedback: FloatingName(name),
+    childWhenDragging: Opacity(opacity: .4, child: child),
+    child: child,
+  );
+}
+
+/// A few words above the page.
+class FloatingName extends StatelessWidget {
+  const FloatingName(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: context.look.raised,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(LookCorner.control),
+      side: BorderSide(color: context.look.track),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 14,
+        vertical: LookSpace.s,
+      ),
+      child: Text(
+        text,
+        style: context.words.bodyLarge!.copyWith(fontWeight: LookWeight.strong),
+      ),
     ),
   );
 }
 
-class _ProfileTile extends StatelessWidget {
-  const _ProfileTile({
-    required this.state,
-    required this.status,
-    required this.onOpen,
-    required this.onConfigure,
-  });
+/// The model of an agent, and that it can be changed.
+class _Model extends StatelessWidget {
+  const _Model(this.model);
 
-  final AppState state;
-  final ProfileStatus status;
-  final void Function(ProfileStatus) onOpen;
-  final void Function(ProfileStatus) onConfigure;
-
-  /// Why a local profile cannot open, or null.
-  String? get _blocked {
-    if (!status.profile.isLocal) return null;
-    final r = state.readinessOf(status.profile);
-    return r is LocalBlocked ? r.reason : null;
-  }
-
-  String get _detail {
-    final p = status.profile;
-    if (!status.installed) return 'Not installed';
-    if (p.isLocal) return _blocked ?? 'Ready';
-    if (!p.isAlcf) {
-      return state.describeRoute(p).replaceFirst('Anthropic, account in ', '');
-    }
-    if (!state.alcfAvailable) return 'Needs alcf-ai';
-    if (!status.configured) return 'Not set up for ALCF yet';
-    final route = state.describeRoute(p);
-    return route.startsWith('ALCF ') && route.contains('model')
-        ? route.substring(5)
-        : 'Ready';
-  }
+  final String model;
 
   @override
-  Widget build(BuildContext context) {
-    final p = status.profile;
-    final id = p.id;
-    final canOpen = state.canOpen(status);
-    final canConfigure = status.installed && state.alcfAvailable;
-    final dim = !status.installed;
-    final hint =
-        p.isAlcf &&
-        p.kind == AgentKind.claude &&
-        status.installed &&
-        !state.sandbox.sharedConfigLinked;
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Flexible(
+        child: Text(model, maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
+      const SizedBox(width: 1),
+      const Align(
+        widthFactor: .7,
+        child: Icon(Icons.expand_more_rounded, size: 17),
+      ),
+    ],
+  );
+}
 
-    final List<Widget> actions;
-    if (!status.installed) {
-      actions = [
-        if (p.isAlcf)
-          IconButton(
-            key: ValueKey('configure-$id'),
-            onPressed: null,
-            icon: const Icon(Icons.tune_rounded, size: 18),
-          ),
-        IconButton(
-          key: ValueKey('open-$id'),
-          onPressed: null,
-          icon: const Icon(Icons.play_arrow_rounded),
-        ),
-      ];
-    } else if (p.isAlcf && !status.configured) {
-      actions = [
-        TextButton(
-          key: ValueKey('setup-$id'),
-          onPressed: canConfigure ? () => onConfigure(status) : null,
-          child: const Text('Configure'),
-        ),
-      ];
-    } else {
-      actions = [
-        if (p.isAlcf)
-          IconButton(
-            key: ValueKey('configure-$id'),
-            tooltip: 'Change model or cluster',
-            onPressed: canConfigure ? () => onConfigure(status) : null,
-            icon: const Icon(Icons.tune_rounded, size: 18),
-          ),
-        IconButton(
-          key: ValueKey('open-$id'),
-          tooltip: _blocked ?? 'New session',
-          onPressed: canOpen ? () => onOpen(status) : null,
-          icon: const Icon(Icons.play_arrow_rounded),
-        ),
-      ];
-    }
+class _Choice extends StatelessWidget {
+  const _Choice({
+    super.key,
+    required this.model,
+    required this.tooltip,
+    required this.onPressed,
+  });
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(Tok.radius),
-        hoverColor: Tok.raised,
-        onTap: canOpen ? () => onOpen(status) : null,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 7, 2, 7),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      p.label,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                        color: dim ? Tok.faint : Tok.text,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _detail,
-                      style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: dim ? Tok.faint : Tok.muted),
-                    ),
-                    if (hint) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        kSharedConfigHint,
-                        style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: Tok.faint, fontSize: 11.5),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              IconTheme(
-                data: IconThemeData(
-                  color: dim ? Tok.faint : Tok.muted,
-                  size: 20,
-                ),
-                child: Row(mainAxisSize: MainAxisSize.min, children: actions),
-              ),
-            ],
+  final String model, tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: tooltip,
+    child: TextButton(
+      onPressed: onPressed,
+      style: ButtonStyle(
+        textStyle: WidgetStateProperty.resolveWith(
+          (s) => context.words.bodySmall!.copyWith(
+            decoration: s.contains(WidgetState.hovered)
+                ? TextDecoration.underline
+                : TextDecoration.none,
           ),
         ),
       ),
-    );
-  }
+      child: _Model(model),
+    ),
+  );
 }

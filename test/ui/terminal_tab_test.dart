@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:ai_app/core/launch.dart';
 import 'package:ai_app/core/pty.dart';
+import 'package:ai_app/look/look.dart';
 import 'package:ai_app/ui/terminal_tab.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -42,6 +43,7 @@ void main() {
     opened.clear();
     await tester.pumpWidget(
       MaterialApp(
+        theme: lookTheme(Look.dark),
         // A sidebar on the left, as in the app: mouse reports must be
         // relative to the terminal, not the window.
         home: Scaffold(

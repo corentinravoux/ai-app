@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:ai_app/ui/sidebar.dart';
+import 'package:ai_app/ui/parts.dart';
 import 'package:ai_app/app/app_state.dart';
 import 'package:ai_app/app/layout.dart';
 import 'package:ai_app/core/alcf_cli.dart';
@@ -12,7 +12,7 @@ import 'package:ai_app/core/runner.dart';
 import 'package:ai_app/core/sandbox.dart';
 import 'package:ai_app/ui/home_page.dart';
 import 'package:ai_app/ui/terminal_tab.dart';
-import 'package:ai_app/ui/theme.dart';
+import 'package:ai_app/look/look.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -69,7 +69,7 @@ void main() {
     await tester.runAsync(state.refresh);
     await tester.pumpWidget(
       MaterialApp(
-        theme: buildTheme(),
+        theme: lookTheme(Look.dark),
         home: HomePage(state: state, pickFolder: pickFolder),
       ),
     );
@@ -98,18 +98,18 @@ void main() {
 
   tearDown(() => tmp.deleteSync(recursive: true));
 
-  IconButton button(WidgetTester t, String key) =>
-      t.widget<IconButton>(find.byKey(ValueKey(key)));
+  MenuRow row(WidgetTester t, String key) =>
+      t.widget<MenuRow>(find.byKey(ValueKey(key)));
 
   testWidgets('sidebar disables profiles whose binary is missing', (
     tester,
   ) async {
     await pump(tester, makeState());
-    expect(find.text('Codex · ALCF'), findsOneWidget);
-    expect(find.text('Not installed'), findsNWidgets(2));
-    expect(button(tester, 'open-codex-alcf').onPressed, isNull);
-    expect(button(tester, 'configure-codex-alcf').onPressed, isNull);
-    expect(button(tester, 'open-pi-alcf').onPressed, isNotNull);
+    expect(find.text('Codex'), findsOneWidget);
+    expect(find.text('not installed'), findsNWidgets(2));
+    expect(row(tester, 'open-codex-alcf').onTap, isNull);
+    expect(find.byKey(const ValueKey('configure-codex-alcf')), findsNothing);
+    expect(row(tester, 'open-pi-alcf').onTap, isNotNull);
   });
 
   testWidgets('unconfigured ALCF profile offers Configure, not Open', (
@@ -164,14 +164,6 @@ void main() {
     expect(started.single.args, ['login', 'inference']);
   });
 
-  testWidgets('shared-config hint shows when CLAUDE.md is not linked', (
-    tester,
-  ) async {
-    await pump(tester, makeState());
-    expect(find.text(kSharedConfigHint), findsOneWidget);
-    expect(button(tester, 'open-claude-alcf').onPressed, isNotNull);
-  });
-
   Future<void> openVia(WidgetTester tester, String id) async {
     await tester.tap(find.byKey(ValueKey('open-$id')));
     await tester.pumpAndSettle();
@@ -183,7 +175,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('close-tab-0')));
     await tester.pumpAndSettle();
-    expect(find.text('Stop Claude · ALCF?'), findsOneWidget);
+    expect(find.text('Stop ${tmp.path.split('/').last}?'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(state.tabs.length, 1);
@@ -286,7 +278,11 @@ void main() {
     final store = AppStore('${tmp.path}/state.json')
       ..choices['pi-alcf'] = const AgentChoice('minerva', 'gpt-oss-120b');
     await pump(tester, makeState(store: store));
-    expect(find.text('minerva, model gpt-oss-120b'), findsOneWidget);
+    expect(find.text('gpt-oss-120b'), findsOneWidget);
+    expect(
+      find.byTooltip('minerva, model gpt-oss-120b. Change model or cluster'),
+      findsOneWidget,
+    );
   });
 
   group('split view', () {
@@ -298,7 +294,7 @@ void main() {
       return state;
     }
 
-    // Terminal area of the 1280x800 test window: x 260..1280, y ~81..800.
+    // Terminal area of the 1280x800 test window: x 268..1280, y 80..800.
     Future<void> dragTab(WidgetTester tester, int i, Offset to) async {
       final from = tester.getCenter(find.byKey(ValueKey('tab-chip-$i')));
       final g = await tester.startGesture(from);
@@ -325,7 +321,7 @@ void main() {
       await tester.pump();
       expect(state.panes.length, 3);
       expect(
-        find.text('Open an agent from the left, or drag a tab here.'),
+        find.text('Start an agent from the menu, or drag a session here.'),
         findsOneWidget,
       );
       expect(started.length, ptys, reason: 'no session restarted');

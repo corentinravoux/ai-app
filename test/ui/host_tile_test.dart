@@ -12,7 +12,8 @@ import 'package:ai_app/core/runner.dart';
 import 'package:ai_app/core/sandbox.dart';
 import 'package:ai_app/core/tunnel.dart';
 import 'package:ai_app/ui/home_page.dart';
-import 'package:ai_app/ui/theme.dart';
+import 'package:ai_app/ui/parts.dart';
+import 'package:ai_app/look/look.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -193,7 +194,7 @@ void main() {
     });
     await tester.pumpWidget(
       MaterialApp(
-        theme: buildTheme(),
+        theme: lookTheme(Look.dark),
         home: HomePage(state: state),
       ),
     );
@@ -209,17 +210,17 @@ void main() {
   });
   tearDown(() => tmp.deleteSync(recursive: true));
 
-  IconButton button(WidgetTester t, String key) =>
-      t.widget<IconButton>(find.byKey(ValueKey(key)));
+  MenuRow row(WidgetTester t, String key) =>
+      t.widget<MenuRow>(find.byKey(ValueKey(key)));
 
   testWidgets('ready host shows model, context and VRAM', (tester) async {
     await pump(tester, makeState(hosts: const [local]));
-    expect(find.text('This machine'), findsOneWidget);
-    expect(find.text('Qwen3.6 35B-A3B · 32K'), findsOneWidget);
-    expect(find.text('32K window · VRAM 9.8 / 12.0 GB'), findsOneWidget);
-    expect(find.text('Pi · This machine'), findsOneWidget);
-    expect(find.text('OpenCode · This machine'), findsOneWidget);
-    expect(find.text('Claude · This machine'), findsOneWidget);
+    expect(find.text('New, on this machine'), findsOneWidget);
+    expect(find.text('Qwen3.6 35B-A3B · 32K is running'), findsOneWidget);
+    expect(find.text('32K window, VRAM 9.8 of 12.0 GB'), findsOneWidget);
+    for (final a in ['pi', 'opencode', 'claude']) {
+      expect(find.byKey(ValueKey('open-local-$a-local')), findsOneWidget);
+    }
   });
 
   testWidgets('without gpu the window shows alone', (tester) async {
@@ -237,19 +238,20 @@ void main() {
         findsOneWidget,
       );
       for (final a in ['pi', 'opencode', 'claude']) {
-        expect(button(tester, 'open-local-$a-pc').onPressed, isNull, reason: a);
+        expect(row(tester, 'open-local-$a-pc').onTap, isNull, reason: a);
       }
-      expect(find.text('PC is unreachable'), findsNWidgets(5));
-      expect(button(tester, 'open-local-pi-local').onPressed, isNotNull);
+      expect(find.byTooltip('PC is unreachable'), findsNWidgets(5));
+      expect(row(tester, 'open-local-pi-local').onTap, isNotNull);
     },
   );
 
   testWidgets('stopped host offers Start with the recipe list', (tester) async {
     current = status('stopped');
     final state = await pump(tester, makeState(hosts: const [local]));
+    expect(find.text('No model is running'), findsOneWidget);
     expect(
-      find.text('No model is running on This machine: start one'),
-      findsNWidgets(6),
+      find.byTooltip('No model is running on This machine: start one'),
+      findsNWidgets(5),
     );
     await tester.tap(find.byKey(const ValueKey('host-menu-local')));
     await tester.pumpAndSettle();
@@ -316,7 +318,7 @@ void main() {
     );
     expect(item.enabled, isFalse);
     expect(
-      find.byTooltip('model file missing on This machine'),
+      find.byTooltip('model file missing on this machine'),
       findsOneWidget,
     );
   });
@@ -336,7 +338,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('recipe-qwen36-35b-32k')));
     await tester.pumpAndSettle();
     expect(
-      find.text('2 open tabs use This machine. They will lose their model.'),
+      find.text(
+        '2 open sessions use this machine. They will lose their model.',
+      ),
       findsOneWidget,
     );
     await tester.tap(find.text('Cancel'));
@@ -362,7 +366,13 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('cudaMalloc failed: out of memory'), findsOneWidget);
-    expect(find.byType(SelectableText), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(SelectableText),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('foreign server disables Stop and the menu', (tester) async {
@@ -371,20 +381,17 @@ void main() {
       error: 'a llama-server not started by llm-host is using port 9931',
     );
     await pump(tester, makeState(hosts: const [local]));
-    expect(button(tester, 'host-stop-local').onPressed, isNull);
+    expect(find.byKey(const ValueKey('host-stop-local')), findsNothing);
+    expect(find.byKey(const ValueKey('host-menu-local')), findsNothing);
     expect(
-      tester
-          .widget<PopupMenuButton<String>>(
-            find.byKey(const ValueKey('host-menu-local')),
-          )
-          .enabled,
-      isFalse,
+      find.text('A llama-server not started by AI app is running there'),
+      findsOneWidget,
     );
     expect(
-      find.text(
-        'A llama-server not started by AI App is running on This machine',
+      find.byTooltip(
+        'A llama-server not started by AI app is running on This machine',
       ),
-      findsWidgets,
+      findsNWidgets(5),
     );
   });
 
@@ -420,7 +427,7 @@ void main() {
         find.byTooltip('No model is running on This machine: start one'),
         findsWidgets,
       );
-      expect(button(tester, 'open-local-pi-local').onPressed, isNull);
+      expect(row(tester, 'open-local-pi-local').onTap, isNull);
       final p = state.profiles.firstWhere((p) => p.id == 'local-pi-local');
       String? err;
       await tester.runAsync(
@@ -436,7 +443,7 @@ void main() {
     // The button opens the folder dialog for this profile.
     await tester.tap(find.byKey(const ValueKey('open-local-pi-local')));
     await tester.pumpAndSettle();
-    expect(find.text('New Pi · This machine session'), findsOneWidget);
+    expect(find.text('New session: Pi on this machine'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     // Opening writes real files: run it outside the fake clock.
@@ -451,7 +458,7 @@ void main() {
       '$realHome/.local/share/ai-app/local/local/pi',
     );
     expect(
-      find.textContaining('This machine, model qwen36-35b-32k'),
+      find.textContaining('Pi on this machine, model qwen36-35b-32k'),
       findsWidgets,
     );
   });
@@ -461,11 +468,12 @@ void main() {
   ) async {
     current = status('ready', ctx: 24576, label: 'Small · 24K');
     await pump(tester, makeState(hosts: const [local]));
-    expect(button(tester, 'open-local-pi-local').onPressed, isNotNull);
-    expect(button(tester, 'open-local-opencode-local').onPressed, isNotNull);
-    expect(button(tester, 'open-local-claude-local').onPressed, isNull);
+    expect(row(tester, 'open-local-pi-local').onTap, isNotNull);
+    expect(row(tester, 'open-local-opencode-local').onTap, isNotNull);
+    expect(row(tester, 'open-local-claude-local').onTap, isNull);
+    expect(find.text('Needs a 32K window'), findsOneWidget);
     expect(
-      find.text(
+      find.byTooltip(
         'Claude Code needs a 32768-token window; Small · 24K has 24576',
       ),
       findsOneWidget,
@@ -490,13 +498,10 @@ void main() {
       const why =
           'The tunnel to PC is not open: port 19931 is already in use on this machine';
       // Claude (full) is blocked first by the 32K window (it needs 64K).
-      expect(find.text(why), findsNWidgets(4));
-      expect(button(tester, 'open-local-pi-pc').onPressed, isNull);
-      expect(
-        find.text('Tunnel: port 19931 is already in use on this machine'),
-        findsOneWidget,
-      );
-      expect(button(tester, 'open-local-pi-local').onPressed, isNotNull);
+      expect(find.byTooltip(why), findsNWidgets(4));
+      expect(row(tester, 'open-local-pi-pc').onTap, isNull);
+      expect(find.text(why), findsOneWidget);
+      expect(row(tester, 'open-local-pi-local').onTap, isNotNull);
     },
   );
 
@@ -584,8 +589,8 @@ void main() {
     tester,
   ) async {
     await pump(tester, makeState(hosts: const [local]));
-    expect(find.text('ALCF inference'), findsOneWidget);
-    expect(find.text('Claude · ALCF'), findsOneWidget);
-    expect(find.text('Model hosts'), findsOneWidget);
+    expect(find.text('New, on ALCF'), findsOneWidget);
+    expect(find.byKey(const ValueKey('open-claude-alcf')), findsOneWidget);
+    expect(find.text('New, on this machine'), findsOneWidget);
   });
 }

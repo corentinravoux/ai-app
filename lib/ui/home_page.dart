@@ -4,11 +4,12 @@ import '../app/app_state.dart';
 import '../app/layout.dart';
 import '../core/alcf_cli.dart';
 import '../core/profiles.dart';
+import '../look/look.dart';
 import 'host_dialog.dart';
 import 'new_session_dialog.dart';
+import 'parts.dart';
 import 'sidebar.dart';
 import 'terminal_tab.dart';
-import 'theme.dart';
 
 typedef ConfigureAction = Future<void> Function(
   BuildContext context,
@@ -35,13 +36,14 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   AppState get state => widget.state;
 
-  /// True while a tab is being dragged: the panes then take drops.
+  /// True while a session is being dragged: the panes then take drops.
   bool _dragging = false;
 
-  /// Pane and zone under a dragged tab, for the drop preview.
+  /// Pane and zone under a dragged session, for the drop preview.
   (int, DropZone)? _hover;
 
   final _stackKey = GlobalKey();
+  final _scaffold = GlobalKey<ScaffoldState>();
 
   void _setDragging(bool v) {
     if (v == _dragging) return;
@@ -69,7 +71,7 @@ class _HomePageState extends State<HomePage> {
     if (!context.mounted) return;
     final cwd = await showNewSessionDialog(
       context,
-      p.label,
+      agentAndPlace(p),
       state.defaultCwd,
       recent: state.recentFolders,
       warning: warning,
@@ -82,7 +84,7 @@ class _HomePageState extends State<HomePage> {
     final p = s.profile;
     final cwd = await showNewSessionDialog(
       context,
-      p.label,
+      agentAndPlace(p),
       state.defaultCwd,
       recent: state.recentFolders,
       pickFolder: widget.pickFolder,
@@ -105,6 +107,42 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
+  /// Closes session [i], after asking when it still runs.
+  Future<void> _close(BuildContext context, int i) async {
+    final t = state.tabs[i];
+    if (t.running) {
+      final stop = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('Stop ${sessionName(t, state)}?'),
+          content: const Text(
+            'The agent is still running. Stopping it loses anything it has '
+            'not saved.',
+          ),
+          actions: [
+            ElevatedButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(
+                'Stop session',
+                style: TextStyle(color: context.look.bad),
+              ),
+            ),
+          ],
+        ),
+      );
+      if (stop != true) return;
+    }
+    final now = state.tabs.indexOf(t);
+    if (now >= 0) state.close(now);
+  }
+
+  /// Below this width the menu opens over the page.
+  static const _narrow = 700.0;
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -112,40 +150,84 @@ class _HomePageState extends State<HomePage> {
       // The notice is read on every state change, not only on a full build.
       builder: (context, _) => _withNotice(
         context,
-        Scaffold(
-          body: Row(
-            children: [
-              Sidebar(
-                state: state,
-                onOpen: (s) => _open(context, s),
-                onConfigure: (s) =>
-                    widget.onConfigure?.call(context, state, s.profile),
-                onAddHost: state.registry == null
-                    ? null
-                    : () => showHostDialog(context, state),
-                onEditHost: state.registry == null
-                    ? null
-                    : (h) => showHostDialog(context, state, editing: h),
-              ),
-              Expanded(
-                child: Column(
-                  children: [
-                    _Banner(state: state),
-                    if (state.tabs.isEmpty)
-                      Expanded(child: _EmptyState(state: state))
-                    else ...[
-                      _TabStrip(state: state, onDragging: _setDragging),
-                      Expanded(child: _panesView()),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
+        LayoutBuilder(
+          builder: (context, box) {
+            final narrow = box.maxWidth < _narrow;
+            final page = _page(context, narrow);
+            return Scaffold(
+              key: _scaffold,
+              drawer: narrow
+                  ? Drawer(
+                      width: MenuSize.width,
+                      shape: const RoundedRectangleBorder(),
+                      backgroundColor: context.look.surface,
+                      child: _menu(context),
+                    )
+                  : null,
+              body: narrow
+                  ? Column(
+                      children: [
+                        _TopBar(
+                          state: state,
+                          onMenu: () => _scaffold.currentState?.openDrawer(),
+                          onDragging: _setDragging,
+                        ),
+                        Expanded(child: page),
+                      ],
+                    )
+                  : Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SizedBox(
+                          width: MenuSize.width,
+                          child: FocusTraversalGroup(child: _menu(context)),
+                        ),
+                        Expanded(child: FocusTraversalGroup(child: page)),
+                      ],
+                    ),
+            );
+          },
         ),
       ),
     );
   }
+
+  Widget _menu(BuildContext context) {
+    // In a small window the menu is over the page: it goes away once used.
+    void leave() => _scaffold.currentState?.closeDrawer();
+    return Sidebar(
+      state: state,
+      onSelect: (i) {
+        leave();
+        state.select(i);
+      },
+      onClose: (i) => _close(context, i),
+      onDragging: _setDragging,
+      onOpen: (s) {
+        leave();
+        _open(context, s);
+      },
+      onConfigure: (s) => widget.onConfigure?.call(context, state, s.profile),
+      onAddHost: state.registry == null
+          ? null
+          : () => showHostDialog(context, state),
+      onEditHost: state.registry == null
+          ? null
+          : (h) => showHostDialog(context, state, editing: h),
+    );
+  }
+
+  Widget _page(BuildContext context, bool narrow) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _Trouble(state: state, narrow: narrow),
+      Expanded(
+        child: state.tabs.isEmpty
+            ? _EmptyState(state: state, narrow: narrow)
+            : _panesView(narrow),
+      ),
+    ],
+  );
 
   Widget _withNotice(BuildContext context, Widget child) {
     _showNotice(context);
@@ -153,12 +235,19 @@ class _HomePageState extends State<HomePage> {
   }
 
   static const _divider = 7.0;
-  static const _routeBar = 30.0;
+
+  /// Above the terminal: the head of the page, or the smaller one of a pane.
+  double _headHeight(bool narrow) =>
+      state.isSplit || narrow ? 64 : LookSize.pageTop + LookSize.control + 14;
+
+  /// Left of the terminal and of its head.
+  double _side(bool narrow) =>
+      state.isSplit || narrow ? LookSpace.xl : LookSize.pageSide;
 
   /// The panes, laid out from the split tree. Every terminal lives in one
   /// Stack, placed over the pane that shows it (or hidden behind the first
   /// one), so moving a tab between panes never restarts its process.
-  Widget _panesView() {
+  Widget _panesView(bool narrow) {
     return LayoutBuilder(
       builder: (context, box) {
         final geo = measure(
@@ -167,16 +256,17 @@ class _HomePageState extends State<HomePage> {
           divider: _divider,
         );
         final panes = state.panes;
+        final head = _headHeight(narrow), side = _side(narrow);
         final first = geo.panes[panes.first.id]!;
         Rect body(Rect r) =>
-            Rect.fromLTRB(r.left, r.top + _routeBar, r.right, r.bottom);
+            Rect.fromLTRB(r.left, r.top + head, r.right, r.bottom);
         return Stack(
           key: _stackKey,
           children: [
             for (var i = 0; i < state.tabs.length; i++)
-              _terminal(i, geo, body(first), body),
+              _terminal(i, geo, body(first), body, side),
             for (var p = 0; p < panes.length; p++)
-              _paneChrome(p, panes[p], geo.panes[panes[p].id]!),
+              _paneHead(p, panes[p], geo.panes[panes[p].id]!, head, narrow),
             for (final d in geo.dividers)
               Positioned.fromRect(
                 rect: d.rect,
@@ -196,9 +286,7 @@ class _HomePageState extends State<HomePage> {
                   rect: previewRect(rect, zone),
                   child: IgnorePointer(
                     child: _DropHint(
-                      label: zone == DropZone.center
-                          ? 'Show here'
-                          : 'Split here',
+                      zone == DropZone.center ? 'Show here' : 'Split here',
                     ),
                   ),
                 ),
@@ -208,9 +296,14 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  /// The route bar of a pane showing a tab, or the placeholder of an empty
-  /// one.
-  Widget _paneChrome(int order, PaneNode pane, Rect rect) {
+  /// The head of a pane showing a session, or the words of an empty one.
+  Widget _paneHead(
+    int order,
+    PaneNode pane,
+    Rect rect,
+    double height,
+    bool narrow,
+  ) {
     final tab = state.paneTabs[order];
     final focused = state.focus == pane.id;
     if (tab == null) {
@@ -230,28 +323,35 @@ class _HomePageState extends State<HomePage> {
       left: rect.left,
       top: rect.top,
       width: rect.width,
-      height: _routeBar,
+      height: height,
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onTapDown: (_) => state.focusPane(pane.id),
-        child: _RouteBar(
+        child: SessionHead(
           state: state,
-          index: state.tabs.indexOf(tab),
+          tab: tab,
           order: order,
-          split: state.isSplit,
+          small: state.isSplit || narrow,
           focused: focused,
+          onFind: () => _terminalKey(tab).currentState?.openFind(),
+          onRestart: () => state.restart(state.tabs.indexOf(tab)),
+          onClose: () => _close(context, state.tabs.indexOf(tab)),
           onSplit: (side) => state.splitPane(pane.id, side),
-          onClosePane: () => state.closePane(pane.id),
+          onClosePane: state.isSplit ? () => state.closePane(pane.id) : null,
         ),
       ),
     );
   }
+
+  GlobalObjectKey<TerminalTabState> _terminalKey(OpenTab t) =>
+      GlobalObjectKey(t);
 
   Widget _terminal(
     int i,
     LayoutGeometry geo,
     Rect hiddenRect,
     Rect Function(Rect) body,
+    double side,
   ) {
     final t = state.tabs[i];
     final pane = state.paneOf(i);
@@ -265,7 +365,8 @@ class _HomePageState extends State<HomePage> {
             if (pane != null) state.focusPane(pane);
           },
           child: TerminalTab(
-            key: ValueKey(t.id),
+            key: _terminalKey(t),
+            side: side,
             spec: t.spec,
             start: state.start,
             title: t.title,
@@ -278,7 +379,7 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  /// A dragged tab over a pane: the middle shows it there, a band along an
+  /// A dragged session over a pane: the middle shows it there, a band along an
   /// edge splits the pane on that side (see [zoneAt]).
   Widget _dropTarget(int order, int paneId, Rect rect) {
     DropZone zone(Offset global) {
@@ -319,365 +420,354 @@ class _HomePageState extends State<HomePage> {
   }
 }
 
-class _Banner extends StatelessWidget {
-  const _Banner({required this.state});
+/// The top of a small window: the menu, then the sessions that are open.
+class _TopBar extends StatelessWidget {
+  const _TopBar({
+    required this.state,
+    required this.onMenu,
+    required this.onDragging,
+  });
+
   final AppState state;
+  final VoidCallback onMenu;
+  final ValueChanged<bool> onDragging;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: 46,
+    color: context.look.surface,
+    padding: const EdgeInsets.symmetric(horizontal: LookSpace.m),
+    child: Row(
+      children: [
+        IconButton(
+          key: const ValueKey('open-menu'),
+          tooltip: 'Menu',
+          onPressed: onMenu,
+          icon: const Icon(Icons.menu_rounded),
+        ),
+        const SizedBox(width: LookSpace.s),
+        Expanded(
+          child: state.tabs.isEmpty
+              ? Text(
+                  'AI app',
+                  style: context.words.bodyLarge!.copyWith(
+                    fontWeight: LookWeight.strong,
+                  ),
+                )
+              : SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final (i, t) in state.tabs.indexed)
+                        SessionDrag(
+                          id: t.id,
+                          name: sessionName(t, state),
+                          onDragging: onDragging,
+                          child: LookTabs(
+                            [
+                              [
+                                sessionName(t, state),
+                                ?sessionNote(t, state),
+                              ].join(', '),
+                            ],
+                            selected: state.paneOf(i) == state.focus ? 0 : 1,
+                            onChanged: (_) => state.select(i),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// What stops the agents on ALCF, above the page.
+class _Trouble extends StatelessWidget {
+  const _Trouble({required this.state, required this.narrow});
+
+  final AppState state;
+  final bool narrow;
 
   @override
   Widget build(BuildContext context) {
-    final String text;
-    Widget? action;
+    final LookProblem problem;
     if (!state.alcfAvailable) {
-      text =
-          'ALCF agents need alcf-ai and alcf-tokens. Install them with '
-          'uv tool install alcf-ai and uv tool install alcf-tokens, then restart.';
+      problem = const LookProblem(
+        'The agents on ALCF need alcf-ai and alcf-tokens.',
+        todo:
+            'Install them with uv tool install alcf-ai and '
+            'uv tool install alcf-tokens, then restart.',
+        warning: true,
+      );
     } else if (!state.alcfLoggedIn) {
-      text =
-          'You are not signed in to ALCF. ALCF agents need a login, '
-          'which lasts 30 days.';
-      action = FilledButton(
-        onPressed: state.openLogin,
-        child: const Text('Log in'),
+      problem = LookProblem(
+        'You are not signed in to ALCF.',
+        todo: 'Its agents need a login, which lasts 30 days.',
+        warning: true,
+        action: Row(
+          spacing: LookSpace.s,
+          children: [
+            FilledButton(
+              onPressed: state.openLogin,
+              child: const Text('Log in'),
+            ),
+            IconButton(
+              tooltip: 'Check again',
+              onPressed: state.refresh,
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+          ],
+        ),
       );
     } else {
       return const SizedBox.shrink();
     }
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(18, 10, 12, 10),
-      decoration: const BoxDecoration(
-        color: Tok.raised,
-        border: Border(bottom: BorderSide(color: Tok.line)),
+    final side = narrow ? LookSpace.xl : LookSize.pageSide;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        side,
+        narrow ? LookSpace.l : LookSize.pageTop,
+        side,
+        0,
       ),
-      child: Row(
-        children: [
-          Expanded(child: Text(text)),
-          if (action != null) ...[const SizedBox(width: 12), action],
-          if (state.alcfAvailable) ...[
-            const SizedBox(width: 4),
-            IconButton(
-              tooltip: 'Check again',
-              onPressed: state.refresh,
-              icon: const Icon(
-                Icons.refresh_rounded,
-                size: 18,
-                color: Tok.muted,
-              ),
-            ),
-          ],
-        ],
-      ),
+      child: LookTrouble([problem]),
     );
   }
 }
 
-class _TabStrip extends StatelessWidget {
-  const _TabStrip({required this.state, required this.onDragging});
-  final AppState state;
-  final ValueChanged<bool> onDragging;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 40,
-      decoration: const BoxDecoration(
-        color: Tok.rail,
-        border: Border(bottom: BorderSide(color: Tok.line)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: [
-                for (var i = 0; i < state.tabs.length; i++)
-                  _TabChip(state: state, index: i, onDragging: onDragging),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TabChip extends StatelessWidget {
-  const _TabChip({
+/// Above a terminal: which session, where its requests go, in which folder,
+/// and what can be done with it. Running on the wrong backend is the failure
+/// this app exists to prevent: the route is always there, under the name when
+/// the line is too short for both.
+class SessionHead extends StatelessWidget {
+  const SessionHead({
+    super.key,
     required this.state,
-    required this.index,
-    required this.onDragging,
+    required this.tab,
+    required this.order,
+    required this.small,
+    required this.focused,
+    required this.onFind,
+    required this.onRestart,
+    required this.onClose,
+    required this.onSplit,
+    required this.onClosePane,
   });
+
   final AppState state;
-  final int index;
-  final ValueChanged<bool> onDragging;
-
-  Future<void> _close(BuildContext context) async {
-    final t = state.tabs[index];
-    if (t.running) {
-      final stop = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(
-            'Stop ${t.title}?',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          content: const Text(
-            'The agent is still running. Closing the tab stops it and '
-            'loses anything it has not saved.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              style: TextButton.styleFrom(foregroundColor: Tok.muted),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              style: FilledButton.styleFrom(backgroundColor: Tok.danger),
-              child: const Text('Stop session'),
-            ),
-          ],
-        ),
-      );
-      if (stop != true) return;
-    }
-    final i = state.tabs.indexOf(t);
-    if (i >= 0) state.close(i);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = state.tabs[index];
-    final pane = state.paneOf(index);
-    // Shown in the focused pane: accent. Shown in another pane: a quiet
-    // underline, so every visible tab reads as "on screen".
-    final active = pane != null && pane == state.focus;
-    final visible = pane != null;
-    final exited = t.exitCode != null;
-    final label = exited ? '${t.title} (ended)' : t.title;
-    final chip = InkWell(
-      onTap: () => state.select(index),
-      hoverColor: Tok.raised,
-      child: Container(
-        padding: const EdgeInsets.only(left: 14, right: 2),
-        decoration: BoxDecoration(
-          color: visible ? Tok.bg : Colors.transparent,
-          border: Border(
-            bottom: BorderSide(
-              color: active
-                  ? Tok.accent
-                  : (visible ? Tok.faint : Colors.transparent),
-              width: 2,
-            ),
-            right: const BorderSide(color: Tok.line),
-          ),
-        ),
-        child: Row(
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: active ? FontWeight.w700 : FontWeight.w400,
-                color: exited ? Tok.faint : (visible ? Tok.text : Tok.muted),
-              ),
-            ),
-            IconButton(
-              key: ValueKey('close-tab-$index'),
-              tooltip: 'Close session',
-              visualDensity: VisualDensity.compact,
-              onPressed: () => _close(context),
-              icon: const Icon(Icons.close_rounded, size: 15, color: Tok.faint),
-            ),
-          ],
-        ),
-      ),
-    );
-    return Draggable<int>(
-      key: ValueKey('tab-chip-$index'),
-      data: t.id,
-      // Drop zones are found from the pointer, so anchor the feedback there.
-      dragAnchorStrategy: pointerDragAnchorStrategy,
-      onDragStarted: () => onDragging(true),
-      onDragEnd: (_) => onDragging(false),
-      onDraggableCanceled: (_, _) => onDragging(false),
-      feedback: Material(
-        color: Tok.raised,
-        borderRadius: BorderRadius.circular(6),
-        elevation: 6,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          child: Text(
-            label,
-            style: const TextStyle(fontSize: 13.5, color: Tok.text),
-          ),
-        ),
-      ),
-      childWhenDragging: Opacity(opacity: 0.4, child: chip),
-      child: chip,
-    );
-  }
-}
-
-/// Says where this session's requests go. The one place the app spends
-/// visual weight: running on the wrong backend is the failure this app
-/// exists to prevent.
-class _RouteBar extends StatelessWidget {
-  const _RouteBar({
-    required this.state,
-    required this.index,
-    this.order = 0,
-    this.split = false,
-    this.focused = true,
-    this.onSplit,
-    this.onClosePane,
-  });
-  final AppState state;
-  final int index;
+  final OpenTab tab;
 
   /// Position of the pane, for widget keys.
   final int order;
 
-  /// In a split view the focused pane's bar carries an accent top line.
-  final bool split;
+  /// One pane among several, or a small window.
+  final bool small;
+
+  /// In a split view, the name of the focused pane alone is in ink.
   final bool focused;
-  final ValueChanged<Side>? onSplit;
+  final VoidCallback onFind, onRestart, onClose;
+  final ValueChanged<Side> onSplit;
+
+  /// Null when there is one pane.
   final VoidCallback? onClosePane;
 
   @override
-  Widget build(BuildContext context) {
-    final tab = state.tabs[index];
-    final alcf = tab.profile?.isAlcf ?? true;
-    final lit = !split || focused;
-    return Container(
-      height: 30,
-      padding: const EdgeInsets.only(left: 14, right: 2),
-      decoration: BoxDecoration(
-        color: lit ? Tok.bg : Tok.rail,
-        border: Border(
-          top: BorderSide(
-            color: split && focused ? Tok.accent : Colors.transparent,
-            width: 2,
-          ),
-          bottom: const BorderSide(color: Tok.line),
-        ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 3,
-            height: 14,
-            color: alcf && lit ? Tok.accent : Tok.muted,
-          ),
-          const SizedBox(width: 10),
-          Text('Runs on ', style: Theme.of(context).textTheme.bodySmall),
-          // The route gets the room first; the folder shrinks before it.
-          Flexible(
-            flex: 3,
-            child: Text(
-              tab.route,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: lit ? Tok.text : Tok.muted,
-              ),
-            ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            flex: 2,
-            child: Text(
-              'in ${tab.spec.cwd}',
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.right,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
-          if (!tab.running) ...[
-            const SizedBox(width: 12),
-            TextButton(
-              key: const ValueKey('restart-tab'),
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-              ),
-              onPressed: () => state.restart(index),
-              child: const Text('Restart'),
-            ),
-          ],
-          const SizedBox(width: 6),
-          _BarButton(
-            key: ValueKey('split-right-$order'),
-            tooltip: 'Split right (or drag a tab to a pane edge)',
-            icon: Icons.vertical_split_outlined,
-            onPressed: () => onSplit?.call(Side.right),
-          ),
-          _BarButton(
-            key: ValueKey('split-down-$order'),
-            tooltip: 'Split down',
-            icon: Icons.horizontal_split_outlined,
-            onPressed: () => onSplit?.call(Side.bottom),
-          ),
-          if (split)
-            _BarButton(
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final look = context.look, words = context.words;
+      final tight = box.maxWidth < 300;
+      final side = tight
+          ? LookSpace.m
+          : (small ? LookSpace.xl : LookSize.pageSide);
+
+      // From the last to the first: in a pane too thin for all, the last stay.
+      final buttons = <(double, Widget)>[
+        if (onClosePane != null)
+          (
+            LookSize.controlSmall,
+            IconButton(
               key: ValueKey('close-pane-$order'),
               tooltip: 'Close this pane (the session keeps running)',
-              icon: Icons.close_rounded,
               onPressed: onClosePane,
+              icon: const Icon(Icons.close_rounded),
+            ),
+          )
+        else
+          (
+            small ? 66 : 116,
+            Padding(
+              padding: EdgeInsets.only(left: small ? LookSpace.s : 0),
+              child: ElevatedButton(
+                key: const ValueKey('close-session'),
+                style: small ? lookSmall : null,
+                onPressed: onClose,
+                child: Text(
+                  tab.running ? (small ? 'Stop' : 'Stop session') : 'Close',
+                ),
+              ),
+            ),
+          ),
+        if (!tab.running)
+          (
+            small ? 78 : 84,
+            Padding(
+              padding: EdgeInsets.only(left: small ? LookSpace.s : 0),
+              child: ElevatedButton(
+                key: const ValueKey('restart-tab'),
+                style: small ? lookSmall : null,
+                onPressed: onRestart,
+                child: const Text('Restart'),
+              ),
+            ),
+          ),
+        (
+          LookSize.controlSmall,
+          IconButton(
+            key: ValueKey('split-down-$order'),
+            tooltip: 'Split down',
+            onPressed: () => onSplit(Side.bottom),
+            icon: const Icon(Icons.horizontal_split_outlined),
+          ),
+        ),
+        (
+          LookSize.controlSmall,
+          IconButton(
+            key: ValueKey('split-right-$order'),
+            tooltip: 'Split right (or drag a session to a pane edge)',
+            onPressed: () => onSplit(Side.right),
+            icon: const Icon(Icons.vertical_split_outlined),
+          ),
+        ),
+        (
+          LookSize.controlSmall,
+          IconButton(
+            key: ValueKey('find-$order'),
+            tooltip: 'Find in the output (Ctrl+Shift+F)',
+            onPressed: onFind,
+            icon: const Icon(Icons.search_rounded),
+          ),
+        ),
+      ];
+      final gap = small ? 0.0 : LookSpace.s;
+      var room = box.maxWidth - 2 * side;
+      final actions = <Widget>[];
+      for (final (width, button) in buttons) {
+        if ((room -= width + gap) < 0) break;
+        if (actions.isNotEmpty) actions.insert(0, SizedBox(width: gap));
+        actions.insert(0, button);
+      }
+
+      final folder = tilde(tab.spec.cwd, state);
+      final title = TextSpan(
+        text: sessionName(tab, state),
+        style: (small ? words.titleMedium! : words.headlineMedium!).copyWith(
+          color: focused ? null : look.muted,
+        ),
+      );
+      final note = TextSpan(
+        text: [
+          if (!tab.running) 'Ended. ',
+          sessionRoute(tab),
+          if (tab.profile != null) ', in ',
+        ].join(),
+        style: (small ? words.bodySmall! : words.bodyMedium!).copyWith(
+          color: look.muted,
+        ),
+        children: [
+          if (tab.profile != null)
+            TextSpan(
+              text: folder,
+              style: const TextStyle(
+                fontFamily: lookFontCode,
+                fontSize: LookText.small,
+              ),
             ),
         ],
-      ),
-    );
-  }
+      );
+      Widget line(InlineSpan span) =>
+          Text.rich(span, maxLines: 1, overflow: TextOverflow.ellipsis);
+      final one = TextSpan(
+        children: [
+          title,
+          const TextSpan(text: '   '),
+          note,
+        ],
+      );
+      final measure = TextPainter(
+        text: one,
+        maxLines: 1,
+        textDirection: TextDirection.ltr,
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      final fits = !small && measure.width < room;
+      measure.dispose();
+
+      // Not see-through: a scrolled terminal can draw above its own top.
+      return Container(
+        color: look.ground,
+        padding: EdgeInsets.fromLTRB(
+          side,
+          small ? 10 : (fits ? LookSize.pageTop : LookSpace.l),
+          side,
+          0,
+        ),
+        child: Tooltip(
+          message: '${sessionRoute(tab)}, in $folder',
+          waitDuration: const Duration(milliseconds: 700),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                height: small ? LookSize.controlSmall : LookSize.control,
+                child: Row(
+                  children: [
+                    Expanded(child: line(fits ? one : title)),
+                    ...actions,
+                  ],
+                ),
+              ),
+              if (!fits) line(note),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 }
 
+/// No session is open.
 class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.state});
+  const _EmptyState({required this.state, required this.narrow});
+
   final AppState state;
+  final bool narrow;
 
   @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    return Align(
-      alignment: const Alignment(-0.6, -0.5),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 440),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Start a session',
-              style: t.titleMedium?.copyWith(fontSize: 22),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'Pick an agent on the left. Each session runs in its own tab, '
-              'and the others keep running while you switch.',
-              style: t.bodyMedium?.copyWith(color: Tok.muted, height: 1.5),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'ALCF agents read their settings from the app folder, so your '
-              'own Claude setup stays as it is.',
-              style: t.bodyMedium?.copyWith(color: Tok.muted, height: 1.5),
-            ),
-            if (state.canReopen > 0) ...[
-              const SizedBox(height: 22),
-              OutlinedButton(
+  Widget build(BuildContext context) => SingleChildScrollView(
+    padding: EdgeInsets.all(narrow ? LookSpace.xl : LookSize.pageSide),
+    child: Align(
+      alignment: Alignment.topLeft,
+      child: LookEmpty(
+        'Start a session',
+        text:
+            'Pick an agent in the menu. It opens here in a terminal, and keeps '
+            'running while you look at another one.\n\n'
+            'The agents on ALCF read their settings from the folder of the app, '
+            'so your own Claude setup stays as it is.',
+        action: state.canReopen > 0
+            ? ElevatedButton(
                 onPressed: state.reopenLast,
                 child: Text('Reopen last sessions (${state.canReopen})'),
-              ),
-            ],
-          ],
-        ),
+              )
+            : null,
       ),
-    );
-  }
+    ),
+  );
 }
 
-/// A pane with no session yet (right after splitting with one tab).
+/// A pane with no session yet (right after splitting with one session).
 class _EmptyPane extends StatelessWidget {
   const _EmptyPane({
     required this.order,
@@ -691,66 +781,59 @@ class _EmptyPane extends StatelessWidget {
   final VoidCallback? onClose;
 
   @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => onTap(),
-      child: Container(
-        decoration: BoxDecoration(
-          color: Tok.bg,
-          border: Border(
-            top: BorderSide(
-              color: focused ? Tok.accent : Colors.transparent,
-              width: 2,
-            ),
-          ),
-        ),
-        child: Stack(
-          children: [
-            Center(
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTapDown: (_) => onTap(),
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(
+        LookSpace.xl,
+        10,
+        LookSpace.xl,
+        LookSpace.xl,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Align(
+              alignment: Alignment.topLeft,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 300),
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(
-                      Icons.vertical_split_outlined,
-                      size: 28,
-                      color: Tok.faint,
-                    ),
-                    const SizedBox(height: 12),
                     Text(
-                      'Open an agent from the left, or drag a tab here.',
-                      textAlign: TextAlign.center,
-                      style: t.bodyMedium?.copyWith(
-                        color: Tok.muted,
-                        height: 1.5,
+                      'Nothing here yet',
+                      style: context.words.titleMedium!.copyWith(
+                        color: focused ? null : context.look.muted,
+                      ),
+                    ),
+                    const SizedBox(height: LookSpace.xs),
+                    Text(
+                      'Start an agent from the menu, or drag a session here.',
+                      style: context.words.bodyMedium!.copyWith(
+                        color: context.look.muted,
                       ),
                     ),
                   ],
                 ),
               ),
             ),
-            if (onClose != null)
-              Positioned(
-                top: 4,
-                right: 2,
-                child: _BarButton(
-                  key: ValueKey('close-pane-$order'),
-                  tooltip: 'Close this pane',
-                  icon: Icons.close_rounded,
-                  onPressed: onClose,
-                ),
-              ),
-          ],
-        ),
+          ),
+          if (onClose != null)
+            IconButton(
+              key: ValueKey('close-pane-$order'),
+              tooltip: 'Close this pane',
+              onPressed: onClose,
+              icon: const Icon(Icons.close_rounded),
+            ),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }
 
-/// The bar between two panes: drag to resize, double-click to even them.
+/// The line between two panes: drag to resize, double-click to even them.
 class _Divider extends StatefulWidget {
   const _Divider({
     required this.sideBySide,
@@ -758,7 +841,7 @@ class _Divider extends StatefulWidget {
     required this.onReset,
   });
 
-  /// True for a vertical bar between panes side by side.
+  /// True for a vertical line between panes side by side.
   final bool sideBySide;
   final ValueChanged<double> onDrag;
   final VoidCallback onReset;
@@ -773,7 +856,7 @@ class _DividerState extends State<_Divider> {
   @override
   Widget build(BuildContext context) {
     final v = widget.sideBySide;
-    final line = _hover ? 2.0 : 1.0;
+    final line = _hover ? 3.0 : 1.0;
     return MouseRegion(
       cursor: v
           ? SystemMouseCursors.resizeColumn
@@ -785,13 +868,11 @@ class _DividerState extends State<_Divider> {
         onHorizontalDragUpdate: v ? (d) => widget.onDrag(d.delta.dx) : null,
         onVerticalDragUpdate: v ? null : (d) => widget.onDrag(d.delta.dy),
         onDoubleTap: widget.onReset,
-        child: Container(
-          color: Tok.rail,
-          alignment: Alignment.center,
+        child: Center(
           child: Container(
             width: v ? line : null,
             height: v ? null : line,
-            color: _hover ? Tok.accent : Tok.line,
+            color: _hover ? context.look.muted : context.look.line,
           ),
         ),
       ),
@@ -799,59 +880,20 @@ class _DividerState extends State<_Divider> {
   }
 }
 
-/// Shown over a pane while a dragged tab hovers it.
+/// Shown over a pane while a dragged session is above it.
 class _DropHint extends StatelessWidget {
-  const _DropHint({required this.label});
+  const _DropHint(this.label);
   final String label;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.all(6),
-      decoration: BoxDecoration(
-        color: Tok.accent.withValues(alpha: 0.10),
-        border: Border.all(color: Tok.accent, width: 1.5),
-        borderRadius: BorderRadius.circular(6),
-      ),
-      alignment: Alignment.center,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: Tok.raised,
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: Text(
-          label,
-          style: const TextStyle(
-            fontSize: 13.5,
-            fontWeight: FontWeight.w700,
-            color: Tok.text,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A small icon button for pane bars.
-class _BarButton extends StatelessWidget {
-  const _BarButton({
-    super.key,
-    required this.tooltip,
-    required this.icon,
-    required this.onPressed,
-  });
-  final String tooltip;
-  final IconData icon;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: tooltip,
-    visualDensity: VisualDensity.compact,
-    padding: EdgeInsets.zero,
-    constraints: const BoxConstraints.tightFor(width: 26, height: 26),
-    onPressed: onPressed,
-    icon: Icon(icon, size: 15, color: Tok.faint),
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.all(6),
+    decoration: BoxDecoration(
+      color: context.look.select.withValues(alpha: .1),
+      border: Border.all(color: context.look.select, width: 2),
+      borderRadius: BorderRadius.circular(LookCorner.panel),
+    ),
+    alignment: Alignment.center,
+    child: FloatingName(label),
   );
 }
