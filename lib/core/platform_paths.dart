@@ -87,7 +87,6 @@ Map<String, String> normalizePathKey(Map<String, String> env, HostOs os) {
   final out = <String, String>{};
   String? path;
   for (final e in env.entries) {
-    // onelook: ok, the name of a variable
     if (e.key.toUpperCase() == 'PATH') {
       path ??= e.value;
     } else {

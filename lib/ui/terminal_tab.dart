@@ -11,9 +11,7 @@ import '../core/launch.dart';
 import '../core/pty.dart';
 import '../core/term_tools.dart';
 import '../core/platform_paths.dart';
-import '../look/look.dart';
-import 'parts.dart';
-import 'terminal_theme.dart';
+import 'theme.dart';
 
 /// Opens [url] in the default browser (named for its first, Linux-only
 /// version; it now follows the platform).
@@ -50,7 +48,6 @@ class TerminalTab extends StatefulWidget {
     required this.title,
     this.onExit,
     this.fontSize = kTermFontSize,
-    this.side = 14,
     this.onZoom,
     this.openUrl = openWithXdg,
   });
@@ -60,17 +57,14 @@ class TerminalTab extends StatefulWidget {
   final String title;
   final void Function(int code)? onExit;
   final double fontSize;
-
-  /// Left of the terminal and of its search field.
-  final double side;
   final void Function(int step)? onZoom;
   final void Function(String url) openUrl;
 
   @override
-  State<TerminalTab> createState() => TerminalTabState();
+  State<TerminalTab> createState() => _TerminalTabState();
 }
 
-class TerminalTabState extends State<TerminalTab>
+class _TerminalTabState extends State<TerminalTab>
     with AutomaticKeepAliveClientMixin {
   // The tab reports every mouse event to the agent itself (see "mouse
   // reporting" below), so xterm reports none: xterm 4.0.0 reports no drag
@@ -155,7 +149,7 @@ class TerminalTabState extends State<TerminalTab>
     if (!kb.isControlPressed) return KeyEventResult.ignored;
     final k = e.logicalKey;
     if (kb.isShiftPressed && k == LogicalKeyboardKey.keyF) {
-      openFind();
+      _openFind();
       return KeyEventResult.handled;
     }
     final step = switch (k) {
@@ -286,8 +280,7 @@ class TerminalTabState extends State<TerminalTab>
 
   // ---- search ------------------------------------------------------------
 
-  /// Shows the search field, as Ctrl+Shift+F does.
-  void openFind() => setState(() => _finding = true);
+  void _openFind() => setState(() => _finding = true);
 
   void _closeFind() {
     _highlight?.dispose();
@@ -324,10 +317,10 @@ class TerminalTabState extends State<TerminalTab>
       _highlight = _controller.highlight(
         p1: b.createAnchor(h.start, h.line),
         p2: b.createAnchor(h.end, h.line),
-        color: context.look.warning.withValues(alpha: .35),
+        color: Tok.accent.withValues(alpha: 0.45),
       );
       if (_scroll.hasClients) {
-        final lineHeight = _viewKey.currentState!.renderTerminal.lineHeight;
+        final lineHeight = widget.fontSize * 1.2;
         final target = (h.line - 3) * lineHeight;
         _scroll.jumpTo(target.clamp(0, _scroll.position.maxScrollExtent));
       }
@@ -382,18 +375,11 @@ class TerminalTabState extends State<TerminalTab>
                   shortcuts: kTerminalShortcuts,
                   onKeyEvent: _onKey,
                   onTapUp: _onTapUp,
-                  theme: terminalTheme(context.look),
-                  padding: EdgeInsets.fromLTRB(
-                    widget.side,
-                    LookSpace.xs,
-                    LookSpace.s,
-                    LookSpace.s,
-                  ),
+                  theme: terminalTheme,
+                  padding: const EdgeInsets.fromLTRB(14, 10, 8, 8),
                   textStyle: TerminalStyle(
-                    fontFamily: lookFontCode,
+                    fontFamily: Tok.mono,
                     fontSize: widget.fontSize,
-                    // As tall as its letters: more, and boxes no longer join.
-                    height: 1.3,
                   ),
                 ),
               ),
@@ -418,63 +404,57 @@ class TerminalTabState extends State<TerminalTab>
         : _hits.isEmpty
         ? 'No matches'
         : '${_hit + 1} of ${_hits.length}';
-    return Padding(
-      padding: EdgeInsets.fromLTRB(widget.side, 2, LookSpace.xl, LookSpace.s),
+    return Container(
+      height: 40,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: const BoxDecoration(
+        color: Tok.rail,
+        border: Border(bottom: BorderSide(color: Tok.line)),
+      ),
       child: Row(
         children: [
-          Flexible(
-            flex: 3,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 260),
-              child: CallbackShortcuts(
-                bindings: {
-                  const SingleActivator(LogicalKeyboardKey.escape): _closeFind,
-                  const SingleActivator(
-                    LogicalKeyboardKey.enter,
-                    shift: true,
-                  ): () =>
-                      _step(-1),
-                },
-                child: TextField(
-                  key: const ValueKey('find-field'),
-                  controller: _findCtrl,
-                  autofocus: true,
-                  onChanged: _search,
-                  onSubmitted: (_) => _step(1),
-                  style: context.words.bodyMedium,
-                  decoration: const InputDecoration(
-                    hintText: 'Find in the output',
-                  ),
-                ),
+          SizedBox(
+            width: 260,
+            child: CallbackShortcuts(
+              bindings: {
+                const SingleActivator(LogicalKeyboardKey.escape): _closeFind,
+                const SingleActivator(
+                  LogicalKeyboardKey.enter,
+                  shift: true,
+                ): () =>
+                    _step(-1),
+              },
+              child: TextField(
+                key: const ValueKey('find-field'),
+                controller: _findCtrl,
+                autofocus: true,
+                onChanged: _search,
+                onSubmitted: (_) => _step(1),
+                style: const TextStyle(fontSize: 13.5),
+                decoration: const InputDecoration(hintText: 'Find in output'),
               ),
             ),
           ),
-          const SizedBox(width: LookSpace.s),
+          const SizedBox(width: 10),
+          Text(count, style: Theme.of(context).textTheme.bodySmall),
+          const Spacer(),
           IconButton(
             key: const ValueKey('find-prev'),
             tooltip: 'Previous match',
             onPressed: _hits.isEmpty ? null : () => _step(-1),
-            icon: const Icon(Icons.keyboard_arrow_up_rounded),
+            icon: const Icon(Icons.keyboard_arrow_up_rounded, size: 20),
           ),
           IconButton(
             key: const ValueKey('find-next'),
             tooltip: 'Next match',
             onPressed: _hits.isEmpty ? null : () => _step(1),
-            icon: const Icon(Icons.keyboard_arrow_down_rounded),
+            icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 20),
           ),
           IconButton(
             key: const ValueKey('find-close'),
             tooltip: 'Close search',
             onPressed: _closeFind,
-            icon: const Icon(Icons.close_rounded),
-          ),
-          const SizedBox(width: LookSpace.m),
-          Expanded(
-            child: Text(
-              count,
-              overflow: TextOverflow.ellipsis,
-              style: context.words.bodySmall,
-            ),
+            icon: const Icon(Icons.close_rounded, size: 18),
           ),
         ],
       ),

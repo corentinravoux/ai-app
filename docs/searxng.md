@@ -7,8 +7,8 @@ API key. SearXNG forwards each query to public engines (Google, Bing,
 DuckDuckGo, Wikipedia…), so those engines still see the queries, but not
 who you are beyond your IP address.
 
-Run it on the machine where AI app runs (the agents call it from there):
-your laptop, and the PC too if you use AI app on the PC.
+Run it on the machine where AI App runs (the agents call it from there):
+your laptop, and the PC too if you use AI App on the PC.
 
 ## Install (Linux, macOS)
 

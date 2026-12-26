@@ -9,7 +9,7 @@ import 'package:ai_app/core/profiles.dart';
 import 'package:ai_app/core/runner.dart';
 import 'package:ai_app/core/sandbox.dart';
 import 'package:ai_app/ui/configure_dialog.dart';
-import 'package:ai_app/look/look.dart';
+import 'package:ai_app/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -93,7 +93,7 @@ void main() {
     await tester.runAsync(state.refresh);
     await tester.pumpWidget(
       MaterialApp(
-        theme: lookTheme(Look.dark),
+        theme: buildTheme(),
         home: Builder(
           builder: (context) => Scaffold(
             body: TextButton(
@@ -166,13 +166,6 @@ void main() {
     expect(FileSystemEntity.isLinkSync('${sb.claudeDir}/plugins'), isTrue);
   });
 
-  testWidgets('shared-config hint shows when CLAUDE.md is not linked', (
-    tester,
-  ) async {
-    await openDialog(tester, 'claude-alcf');
-    expect(find.text(kSharedConfigHint), findsOneWidget);
-  });
-
   testWidgets('Claude: other models are added to the /model menu', (
     tester,
   ) async {
@@ -234,7 +227,7 @@ void main() {
     await pressConfigure(tester);
     final path = find.text('$realHome/.claude/settings.json');
     expect(path, findsOneWidget);
-    expect(tester.widget<Text>(path).style?.color, Look.dark.bad);
+    expect(tester.widget<Text>(path).style?.color, Tok.danger);
     expect(
       find.textContaining('a .bak.* copy sits next to it: restore it'),
       findsOneWidget,

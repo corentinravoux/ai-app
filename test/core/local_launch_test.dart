@@ -77,7 +77,7 @@ void main() {
       );
       expect(
         reason(localReadiness(LocalAgent.pi, pc, st(ServerState.foreign))),
-        'A llama-server not started by AI app is running on PC',
+        'A llama-server not started by AI App is running on PC',
       );
       expect(
         reason(localReadiness(LocalAgent.pi, pc, st(ServerState.error))),

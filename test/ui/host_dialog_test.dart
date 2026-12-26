@@ -11,7 +11,7 @@ import 'package:ai_app/core/runner.dart';
 import 'package:ai_app/core/sandbox.dart';
 import 'package:ai_app/core/tunnel.dart';
 import 'package:ai_app/ui/home_page.dart';
-import 'package:ai_app/look/look.dart';
+import 'package:ai_app/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -121,7 +121,7 @@ void main() {
     });
     await tester.pumpWidget(
       MaterialApp(
-        theme: lookTheme(Look.dark),
+        theme: buildTheme(),
         home: HomePage(state: state),
       ),
     );
@@ -209,9 +209,9 @@ void main() {
     await tester.pump();
     await enter(tester, 'host-label', 'Mini');
     final test = find.byKey(const ValueKey('host-test'));
-    expect(tester.widget<ElevatedButton>(test).onPressed, isNull);
+    expect(tester.widget<OutlinedButton>(test).onPressed, isNull);
     await enter(tester, 'host-target', 'me@mini');
-    expect(tester.widget<ElevatedButton>(test).onPressed, isNotNull);
+    expect(tester.widget<OutlinedButton>(test).onPressed, isNotNull);
   });
 
   testWidgets('a new ssh host defaults to ~/.local/bin/llm-host', (
@@ -296,10 +296,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(state.hosts.map((h) => h.id), ['local', 'mini-pc']);
-    expect(find.text('New, on Mini PC'), findsOneWidget);
-    for (final a in ['pi', 'opencode', 'claude']) {
-      expect(find.byKey(ValueKey('open-local-$a-mini-pc')), findsOneWidget);
-    }
+    expect(find.text('Pi · Mini PC'), findsOneWidget);
+    expect(find.text('OpenCode · Mini PC'), findsOneWidget);
+    expect(find.text('Claude · Mini PC'), findsOneWidget);
     final saved = await tester.runAsync(registry.load);
     expect(saved!.map((h) => h.id), ['local', 'mini-pc']);
     expect(saved[1].localPort, 19931);
@@ -320,7 +319,7 @@ void main() {
       ('local', 'This machine'),
       ('pc', 'Home PC'),
     ]);
-    expect(find.text('New, on Home PC'), findsOneWidget);
+    expect(find.text('Pi · Home PC'), findsOneWidget);
     expect(state.profiles.where((p) => p.hostId == 'pc').map((p) => p.id), [
       'local-pi-pc',
       'local-opencode-pc',
@@ -356,7 +355,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(state.hosts.map((h) => h.id), ['local']);
-    expect(find.text('New, on PC'), findsNothing);
+    expect(find.text('Pi · PC'), findsNothing);
     final saved = await tester.runAsync(registry.load);
     expect(saved!.map((h) => h.id), ['local']);
   });

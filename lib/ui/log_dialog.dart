@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../look/look.dart';
+import 'theme.dart';
 
-/// Lines of code in a dialog, to read and copy: the server log, the result of
-/// a test, or the log tail of a failed start.
+/// A selectable monospace text box in a dialog: the server log, or the log
+/// tail of a failed start.
 Future<void> showTextDialog(
   BuildContext context, {
   required String title,
@@ -11,23 +11,29 @@ Future<void> showTextDialog(
 }) => showDialog<void>(
   context: context,
   builder: (context) => AlertDialog(
-    title: Text(title),
+    title: Text(title, style: Theme.of(context).textTheme.titleMedium),
     content: SizedBox(
       width: 720,
       height: 380,
       child: FutureBuilder<String>(
         future: text,
         builder: (context, snap) => snap.hasData
-            ? DecoratedBox(
+            ? Container(
+                padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: context.look.surface,
-                  borderRadius: BorderRadius.circular(LookCorner.control),
+                  color: Tok.bg,
+                  border: Border.all(color: Tok.line),
+                  borderRadius: BorderRadius.circular(Tok.radius),
                 ),
-                child: Align(
-                  alignment: Alignment.topLeft,
-                  child: SingleChildScrollView(
-                    reverse: true,
-                    child: LookCode(snap.data!),
+                child: SingleChildScrollView(
+                  reverse: true,
+                  child: SelectableText(
+                    snap.data!,
+                    style: const TextStyle(
+                      fontFamily: Tok.mono,
+                      fontSize: 12,
+                      height: 1.35,
+                    ),
                   ),
                 ),
               )
@@ -35,7 +41,7 @@ Future<void> showTextDialog(
       ),
     ),
     actions: [
-      ElevatedButton(
+      TextButton(
         onPressed: () => Navigator.pop(context),
         child: const Text('Close'),
       ),

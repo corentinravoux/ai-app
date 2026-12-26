@@ -79,7 +79,7 @@ LocalReadiness localReadiness(LocalAgent a, ModelHost h, HostStatus? s) {
       return LocalBlocked('$l is loading ${s.label ?? s.recipe ?? 'a model'}…');
     case ServerState.foreign:
       return LocalBlocked(
-        'A llama-server not started by AI app is running on $l',
+        'A llama-server not started by AI App is running on $l',
       );
     case ServerState.error:
       return LocalBlocked('The model failed to start on $l: open the log');

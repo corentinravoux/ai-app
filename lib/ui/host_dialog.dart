@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app/app_state.dart';
 import '../core/hosts.dart';
-import '../look/look.dart';
-import 'parts.dart';
+import 'theme.dart';
 
 /// Adds a model host, or edits / removes [editing].
 Future<void> showHostDialog(
@@ -75,16 +74,17 @@ class _HostDialogState extends State<_HostDialog> {
     String? hint,
     bool number = false,
   }) => Padding(
-    padding: const EdgeInsets.only(bottom: LookSpace.l),
-    child: Labelled(
-      label,
-      child: TextField(
-        key: ValueKey(key),
-        controller: c,
-        keyboardType: number ? TextInputType.number : TextInputType.text,
-        onChanged: (_) => setState(() => _testResult = null),
-        style: context.words.bodyMedium,
-        decoration: InputDecoration(hintText: hint),
+    padding: const EdgeInsets.only(bottom: 12),
+    child: TextField(
+      key: ValueKey(key),
+      controller: c,
+      keyboardType: number ? TextInputType.number : TextInputType.text,
+      onChanged: (_) => setState(() => _testResult = null),
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        isDense: true,
+        border: const OutlineInputBorder(),
       ),
     ),
   );
@@ -92,22 +92,20 @@ class _HostDialogState extends State<_HostDialog> {
   @override
   Widget build(BuildContext context) {
     final problems = validateHost(_host, _others);
-    final tested = _testResult;
-    final reached =
-        tested != null &&
-        (tested.startsWith('ready') || tested.startsWith('reachable'));
+    final small = Theme.of(context).textTheme.bodySmall;
     return AlertDialog(
       title: Text(
         widget.editing == null
-            ? 'Add a computer that serves a model'
-            : 'Edit ${inSentence(widget.editing!.label)}',
+            ? 'Add a model host'
+            : 'Edit ${widget.editing!.label}',
+        style: Theme.of(context).textTheme.titleMedium,
       ),
       content: SizedBox(
         width: 460,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _field('host-label', 'Name', _label, hint: 'PC, Mini PC…'),
               SegmentedButton<HostKind>(
@@ -137,7 +135,7 @@ class _HostDialogState extends State<_HostDialog> {
                   _testResult = null;
                 }),
               ),
-              const SizedBox(height: LookSpace.l),
+              const SizedBox(height: 14),
               if (_kind == HostKind.ssh)
                 _field(
                   'host-target',
@@ -146,7 +144,6 @@ class _HostDialogState extends State<_HostDialog> {
                   hint: 'user@pc or an ~/.ssh/config name',
                 ),
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
                     child: _field(
@@ -157,7 +154,7 @@ class _HostDialogState extends State<_HostDialog> {
                     ),
                   ),
                   if (_kind == HostKind.ssh) ...[
-                    const SizedBox(width: LookSpace.m),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: _field(
                         'host-local-port',
@@ -177,37 +174,41 @@ class _HostDialogState extends State<_HostDialog> {
               ),
               for (final p in problems)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: LookSpace.xs),
-                  child: Said(p),
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text(p, style: small?.copyWith(color: Tok.danger)),
                 ),
-              if (problems.isNotEmpty) const SizedBox(height: LookSpace.s),
               Row(
                 children: [
-                  ElevatedButton(
+                  OutlinedButton(
                     key: const ValueKey('host-test'),
                     onPressed: _testing || problems.isNotEmpty ? null : _test,
                     child: const Text('Test'),
                   ),
-                  const SizedBox(width: LookSpace.m),
+                  const SizedBox(width: 12),
                   if (_testing)
-                    const SizedBox.square(
-                      dimension: 18,
+                    const SizedBox(
+                      width: 14,
+                      height: 14,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     ),
-                  if (tested != null)
+                  if (_testResult != null)
                     Expanded(
                       child: Text(
-                        tested,
-                        style: context.words.bodyMedium!.copyWith(
-                          color: reached ? context.look.good : context.look.bad,
+                        _testResult!,
+                        style: small?.copyWith(
+                          color:
+                              _testResult!.startsWith('ready') ||
+                                  _testResult!.startsWith('reachable')
+                              ? Tok.running
+                              : Tok.danger,
                         ),
                       ),
                     ),
                 ],
               ),
               if (_error != null) ...[
-                const SizedBox(height: LookSpace.m),
-                Said(_error!),
+                const SizedBox(height: 10),
+                Text(_error!, style: small?.copyWith(color: Tok.danger)),
               ],
             ],
           ),
@@ -215,12 +216,13 @@ class _HostDialogState extends State<_HostDialog> {
       ),
       actions: [
         if (widget.editing != null)
-          ElevatedButton(
+          TextButton(
             key: const ValueKey('host-remove'),
             onPressed: _remove,
-            child: Text('Remove', style: TextStyle(color: context.look.bad)),
+            style: TextButton.styleFrom(foregroundColor: Tok.danger),
+            child: const Text('Remove'),
           ),
-        ElevatedButton(
+        TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('Cancel'),
         ),

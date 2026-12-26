@@ -14,36 +14,6 @@ struct _MyApplication {
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
-// Whether the system is dark, asked as Flutter does.
-static gboolean system_is_dark(GSettings* interface) {
-  if (interface == nullptr) return FALSE;
-  g_autofree gchar* scheme = g_settings_get_string(interface, "color-scheme");
-  return g_strcmp0(scheme, "prefer-dark") == 0;
-}
-
-// The title bar, and what shows before the first page, follow the system as
-// the app does. The colours are those of the page in lib/look/look.dart.
-static void follow_system(GSettings* interface, const gchar* key,
-                          gpointer view) {
-  gboolean dark = system_is_dark(interface);
-  g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme",
-               dark, nullptr);
-  GdkRGBA background_color;
-  gdk_rgba_parse(&background_color, dark ? "#181818" : "#FFFFFF");
-  fl_view_set_background_color(FL_VIEW(view), &background_color);
-}
-
-// Null on a desktop without this setting.
-static GSettings* interface_settings() {
-  GSettingsSchemaSource* source = g_settings_schema_source_get_default();
-  if (source == nullptr) return nullptr;
-  g_autoptr(GSettingsSchema) schema = g_settings_schema_source_lookup(
-      source, "org.gnome.desktop.interface", TRUE);
-  if (schema == nullptr || !g_settings_schema_has_key(schema, "color-scheme"))
-    return nullptr;
-  return g_settings_new("org.gnome.desktop.interface");
-}
-
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
@@ -75,11 +45,11 @@ static void my_application_activate(GApplication* application) {
   if (use_header_bar) {
     GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
     gtk_widget_show(GTK_WIDGET(header_bar));
-    gtk_header_bar_set_title(header_bar, "AI app");
+    gtk_header_bar_set_title(header_bar, "AI App");
     gtk_header_bar_set_show_close_button(header_bar, TRUE);
     gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
   } else {
-    gtk_window_set_title(window, "AI app");
+    gtk_window_set_title(window, "AI App");
   }
 
   gtk_window_set_default_size(window, 1280, 720);
@@ -89,15 +59,11 @@ static void my_application_activate(GApplication* application) {
       project, self->dart_entrypoint_arguments);
 
   FlView* view = fl_view_new(project);
-  GSettings* interface = interface_settings();
-  follow_system(interface, nullptr, view);
-  if (interface != nullptr) {
-    g_signal_connect_object(interface, "changed::color-scheme",
-                            G_CALLBACK(follow_system), view,
-                            static_cast<GConnectFlags>(0));
-    g_object_set_data_full(G_OBJECT(view), "interface-settings", interface,
-                           g_object_unref);
-  }
+  GdkRGBA background_color;
+  // Background defaults to black, override it here if necessary, e.g. #00000000
+  // for transparent.
+  gdk_rgba_parse(&background_color, "#000000");
+  fl_view_set_background_color(view, &background_color);
   gtk_widget_show(GTK_WIDGET(view));
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
 

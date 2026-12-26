@@ -3,8 +3,7 @@ import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
-import '../look/look.dart';
-import 'parts.dart';
+import 'theme.dart';
 
 typedef PickFolder = Future<String?> Function();
 
@@ -74,68 +73,72 @@ class _NewSessionDialogState extends State<_NewSessionDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
     final recent = widget.recent
         .where((r) => Directory(r).existsSync())
         .toList(growable: false);
     return AlertDialog(
-      title: Text('New session: ${widget.label}'),
-      scrollable: true,
+      title: Text('New ${widget.label} session', style: t.titleMedium),
       content: SizedBox(
         width: 500,
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (widget.warning != null) ...[
-              Said(widget.warning!, warning: true),
-              const SizedBox(height: LookSpace.l),
-            ],
-            Labelled(
-              'Working folder',
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _ctrl,
-                      autofocus: true,
-                      onSubmitted: (_) => _start(),
-                      style: context.words.bodyMedium,
-                      decoration: InputDecoration(errorText: _error),
-                    ),
-                  ),
-                  const SizedBox(width: LookSpace.s),
-                  ElevatedButton(
-                    onPressed: _browse,
-                    child: const Text('Browse'),
-                  ),
-                ],
+              Text(
+                widget.warning!,
+                style: t.bodyMedium?.copyWith(color: Tok.queued),
               ),
+              const SizedBox(height: 14),
+            ],
+            const Text('Working folder'),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _ctrl,
+                    autofocus: true,
+                    onSubmitted: (_) => _start(),
+                    style: const TextStyle(fontSize: 14),
+                    decoration: InputDecoration(errorText: _error),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton(onPressed: _browse, child: const Text('Browse')),
+              ],
             ),
-            const SizedBox(height: LookSpace.xs),
+            const SizedBox(height: 6),
             Text(
               'The agent starts in this folder and works on its files.',
-              style: context.words.bodySmall,
+              style: t.bodySmall,
             ),
             if (recent.isNotEmpty) ...[
-              const SizedBox(height: LookSpace.xl),
-              Text('Recent folders', style: context.words.bodySmall),
-              const SizedBox(height: LookSpace.xs),
+              const SizedBox(height: 16),
+              Text(
+                'Recent folders',
+                style: t.bodySmall?.copyWith(
+                  color: Tok.faint,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 4),
               for (var i = 0; i < recent.length; i++)
-                Padding(
-                  // The grey of a row goes past its words.
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: LookRow(
-                    key: ValueKey('recent-$i'),
-                    onTap: () => _set(recent[i]),
-                    child: Container(
-                      height: LookSize.controlSmall,
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        recent[i],
-                        overflow: TextOverflow.ellipsis,
-                        style: context.words.bodyMedium,
-                      ),
+                InkWell(
+                  key: ValueKey('recent-$i'),
+                  borderRadius: BorderRadius.circular(Tok.radius),
+                  hoverColor: Tok.raised,
+                  onTap: () => _set(recent[i]),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 6,
+                      horizontal: 6,
+                    ),
+                    child: Text(
+                      recent[i],
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 13.5),
                     ),
                   ),
                 ),
@@ -144,8 +147,9 @@ class _NewSessionDialogState extends State<_NewSessionDialog> {
         ),
       ),
       actions: [
-        ElevatedButton(
+        TextButton(
           onPressed: () => Navigator.pop(context),
+          style: TextButton.styleFrom(foregroundColor: Tok.muted),
           child: const Text('Cancel'),
         ),
         FilledButton(onPressed: _start, child: const Text('Start')),

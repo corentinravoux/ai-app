@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:ai_app/ui/parts.dart';
+import 'package:ai_app/ui/sidebar.dart';
 import 'package:ai_app/app/app_state.dart';
 import 'package:ai_app/app/layout.dart';
 import 'package:ai_app/core/alcf_cli.dart';
@@ -12,7 +12,7 @@ import 'package:ai_app/core/runner.dart';
 import 'package:ai_app/core/sandbox.dart';
 import 'package:ai_app/ui/home_page.dart';
 import 'package:ai_app/ui/terminal_tab.dart';
-import 'package:ai_app/look/look.dart';
+import 'package:ai_app/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -69,7 +69,7 @@ void main() {
     await tester.runAsync(state.refresh);
     await tester.pumpWidget(
       MaterialApp(
-        theme: lookTheme(Look.dark),
+        theme: buildTheme(),
         home: HomePage(state: state, pickFolder: pickFolder),
       ),
     );
@@ -98,18 +98,18 @@ void main() {
 
   tearDown(() => tmp.deleteSync(recursive: true));
 
-  MenuRow row(WidgetTester t, String key) =>
-      t.widget<MenuRow>(find.byKey(ValueKey(key)));
+  IconButton button(WidgetTester t, String key) =>
+      t.widget<IconButton>(find.byKey(ValueKey(key)));
 
   testWidgets('sidebar disables profiles whose binary is missing', (
     tester,
   ) async {
     await pump(tester, makeState());
-    expect(find.text('Codex'), findsOneWidget);
-    expect(find.text('not installed'), findsNWidgets(2));
-    expect(row(tester, 'open-codex-alcf').onTap, isNull);
-    expect(find.byKey(const ValueKey('configure-codex-alcf')), findsNothing);
-    expect(row(tester, 'open-pi-alcf').onTap, isNotNull);
+    expect(find.text('Codex · ALCF'), findsOneWidget);
+    expect(find.text('Not installed'), findsNWidgets(2));
+    expect(button(tester, 'open-codex-alcf').onPressed, isNull);
+    expect(button(tester, 'configure-codex-alcf').onPressed, isNull);
+    expect(button(tester, 'open-pi-alcf').onPressed, isNotNull);
   });
 
   testWidgets('unconfigured ALCF profile offers Configure, not Open', (
@@ -146,12 +146,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('close-tab-1')));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.text('Stop session'),
-      ),
-    );
+    await tester.tap(find.text('Stop session'));
     await tester.pumpAndSettle();
     expect(state.tabs.length, 1);
     expect(state.active, 0);
@@ -169,6 +164,14 @@ void main() {
     expect(started.single.args, ['login', 'inference']);
   });
 
+  testWidgets('shared-config hint shows when CLAUDE.md is not linked', (
+    tester,
+  ) async {
+    await pump(tester, makeState());
+    expect(find.text(kSharedConfigHint), findsOneWidget);
+    expect(button(tester, 'open-claude-alcf').onPressed, isNotNull);
+  });
+
   Future<void> openVia(WidgetTester tester, String id) async {
     await tester.tap(find.byKey(ValueKey('open-$id')));
     await tester.pumpAndSettle();
@@ -180,18 +183,13 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('close-tab-0')));
     await tester.pumpAndSettle();
-    expect(find.text('Stop ${tmp.path.split('/').last}?'), findsOneWidget);
+    expect(find.text('Stop Claude · ALCF?'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(state.tabs.length, 1);
     await tester.tap(find.byKey(const ValueKey('close-tab-0')));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.text('Stop session'),
-      ),
-    );
+    await tester.tap(find.text('Stop session'));
     await tester.pumpAndSettle();
     expect(state.tabs, isEmpty);
   });
@@ -284,34 +282,11 @@ void main() {
     expect(view.onZoom, isNotNull);
   });
 
-  testWidgets('a small window puts the menu away and restarts nothing', (
-    tester,
-  ) async {
-    final state = await pump(tester, makeState());
-    state.open(state.profiles.first, tmp.path);
-    await tester.pump();
-    await tester.binding.setSurfaceSize(const Size(500, 700));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('open-pi-alcf')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('open-menu')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('open-pi-alcf')), findsOneWidget);
-    await tester.binding.setSurfaceSize(const Size(1280, 800));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('open-pi-alcf')), findsOneWidget);
-    expect(started.length, 1);
-    expect(find.byType(TerminalTab), findsOneWidget);
-  });
-
   testWidgets('sidebar shows the remembered Pi model', (tester) async {
     final store = AppStore('${tmp.path}/state.json')
       ..choices['pi-alcf'] = const AgentChoice('minerva', 'gpt-oss-120b');
     await pump(tester, makeState(store: store));
-    expect(find.text('gpt-oss-120b'), findsOneWidget);
-    expect(
-      find.byTooltip('minerva, model gpt-oss-120b. Change model or cluster'),
-      findsOneWidget,
-    );
+    expect(find.text('minerva, model gpt-oss-120b'), findsOneWidget);
   });
 
   group('split view', () {
@@ -323,7 +298,7 @@ void main() {
       return state;
     }
 
-    // Terminal area of the 1280x800 test window: x 268..1280, y 80..800.
+    // Terminal area of the 1280x800 test window: x 260..1280, y ~81..800.
     Future<void> dragTab(WidgetTester tester, int i, Offset to) async {
       final from = tester.getCenter(find.byKey(ValueKey('tab-chip-$i')));
       final g = await tester.startGesture(from);
@@ -350,7 +325,7 @@ void main() {
       await tester.pump();
       expect(state.panes.length, 3);
       expect(
-        find.text('Start an agent from the menu, or drag a session here.'),
+        find.text('Open an agent from the left, or drag a tab here.'),
         findsOneWidget,
       );
       expect(started.length, ptys, reason: 'no session restarted');
